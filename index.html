@@ -151,6 +151,11 @@ dialog .pe{padding:8px 14px;border-top:1px solid var(--pauta);text-align:right}
 .grade tr.forte.pagar td{bottom:27px}
 .grade tr.forte.sobra td{bottom:0;background:var(--tinta);color:#fff;font-size:15px}
 .grade tr.forte.sobra td.neg{color:#FF9C92}
+.grade th.tot,.grade td.tot{position:sticky;right:0;z-index:2;background:var(--papel);font-weight:700;border-left:2px solid var(--pauta)}
+.grade thead th.tot{background:var(--tinta);z-index:4}
+.grade tr.forte td.tot{z-index:4;background:var(--cor2)}
+.grade tr.forte.sobra td.tot{background:var(--tinta)}
+
 .grade td.add-l a{font-size:13px;color:var(--suave);text-decoration:none}
 .grade td.add-l a:hover{color:var(--caneta)}
 .grade input.ed{width:74px;font-size:14px;text-align:right;padding:0 3px;border:1px solid var(--caneta);border-radius:3px;color:var(--caneta)}
@@ -547,7 +552,7 @@ async function telaAno() {
   const rs = {}; per.forEach(p => rs[p] = resumo(porPer[p].itens));
   const tot = resumo(per.flatMap(p => porPer[p].itens));
   const v = n => n ? num(n) : '';
-  const cab = `<tr><th class="col1">${E.ano}</th>${per.map(p => `<th class="num ${porPer[p].previsto ? 'prev' : ''}" onclick="E.periodo=${p};irPara('mes')" title="Abrir ${PERIODOS[p]}">${ABREV[p]}</th>`).join('')}<th class="num">Total</th></tr>`;
+  const cab = `<tr><th class="col1">${E.ano}</th>${per.map(p => `<th class="num ${porPer[p].previsto ? 'prev' : ''}" onclick="E.periodo=${p};irPara('mes')" title="Abrir ${PERIODOS[p]}">${ABREV[p]}</th>`).join('')}<th class="num tot">Total ${E.ano}</th></tr>`;
   const linhaConta = r => {
     const total = per.reduce((a, p) => a + (r.cel[p] ? r.cel[p].v : 0), 0);
     return `<tr>${'<td class="col1" title="' + esc(r.nome) + '">' + esc(r.nome) + '</td>'}${per.map(p => {
@@ -557,7 +562,7 @@ async function telaAno() {
       return `<td class="num cel ${prev ? 'prev' : ''} ${pago ? 'pg' : ''}" title="${esc(tit)}" onclick="editarCelula(this,'${r.tipo}','${esc(r.k).replace(/'/g, "\\'")}',${p})">${c ? v(c.v) : ''}</td>`;
     }).join('')}<td class="num tot">${v(total)}</td></tr>`;
   };
-  const linhaSoma = (rot, f, cls = '') => `<tr class="soma ${cls}"><td class="col1">${rot}</td>${per.map(p => { const x = f(rs[p]); return `<td class="num ${x < 0 && cls.includes('sobra') ? 'neg' : ''}">${v(x)}</td>`; }).join('')}<td class="num">${v(f(tot))}</td></tr>`;
+  const linhaSoma = (rot, f, cls = '') => `<tr class="soma ${cls}"><td class="col1">${rot}</td>${per.map(p => { const x = f(rs[p]); return `<td class="num ${x < 0 && cls.includes('sobra') ? 'neg' : ''}">${v(x)}</td>`; }).join('')}<td class="num tot ${f(tot) < 0 && cls.includes('sobra') ? 'neg' : ''}">${v(f(tot))}</td></tr>`;
   const grupo = (tipo, titulo, aberto, toggle) => {
     const lst = [...grupos[tipo].values()];
     let h = `<tr class="grp"><td class="col1" colspan="${per.length + 2}">${toggle ? `<a href="#" onclick="${toggle};return false">${aberto ? '▾' : '▸'} ${titulo}</a> <span class="mini">(${lst.length})</span>` : titulo}</td></tr>`;
@@ -573,6 +578,13 @@ async function telaAno() {
   const visaAberta = ler('visaAberta', false);
   let html = `<div class="barra">${selAno('E.ano=+this.value;desenhar()')}
     <span class="mini">Clique num valor para mudar · clique no mês para abrir · <span class="leg pg">pago</span> <span class="leg prev">previsão</span></span></div>
+  <div class="cards">
+    <div class="card"><div class="rot">Receitas ${E.ano}</div><div class="val">${brl(tot.receita)}</div></div>
+    <div class="card"><div class="rot">Contas</div><div class="val">${brl(tot.despesa)}</div></div>
+    <div class="card"><div class="rot">Fatura VISA</div><div class="val">${brl(tot.visa)}</div></div>
+    <div class="card"><div class="rot">Parte do Muri</div><div class="val">${brl(tot.muri)}</div></div>
+    <div class="card"><div class="rot">Total a pagar</div><div class="val">${brl(tot.total)}</div></div>
+    <div class="card destaque"><div class="rot">Sobra do ano</div><div class="val ${tot.sobra < 0 ? 'neg' : 'pos'}">${brl(tot.sobra)}</div></div></div>
   <div class="grade"><table>
     <thead>${cab}</thead><tbody>
     ${grupo('receita', 'Receitas', true)}
