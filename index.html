@@ -152,7 +152,8 @@ dialog .pe{padding:8px 14px;border-top:1px solid var(--pauta);text-align:right}
 .grade tr.forte.sobra td{bottom:0;background:var(--tinta);color:#fff;font-size:15px}
 .grade tr.forte.sobra td.neg{color:#FF9C92}
 .cards.ano .card{padding-top:7px;padding-bottom:7px}
-.grade.ano{max-height:calc(100vh - 205px);min-height:260px}
+.grade.ano{max-height:calc(100vh - 205px);max-width:100%}
+.grade tr.grp td.col1{overflow:visible;z-index:3}
 .grade th.tot,.grade td.tot{position:sticky;right:0;z-index:2;background:var(--papel);font-weight:700;border-left:2px solid var(--pauta)}
 .grade thead th.tot{background:var(--tinta);z-index:4}
 .grade tr.forte td.tot{z-index:4;background:var(--cor2)}
@@ -569,13 +570,13 @@ async function telaAno() {
   const linhaSoma = (rot, f, cls = '') => `<tr class="soma ${cls}"><td class="col1">${rot}</td>${per.map(p => { const x = f(rs[p]); return `<td class="num ${x < 0 && cls.includes('sobra') ? 'neg' : ''}">${cls.includes('sobra') ? num(x) : v(x)}</td>`; }).join('')}<td class="num tot ${f(tot) < 0 && cls.includes('sobra') ? 'neg' : ''}">${v(f(tot))}</td></tr>`;
   const grupo = (tipo, titulo, aberto, toggle) => {
     const lst = [...grupos[tipo].values()];
-    let h = `<tr class="grp"><td class="col1" colspan="${per.length + 2}">${toggle ? `<a href="#" onclick="${toggle};return false">${aberto ? '▾' : '▸'} ${titulo}</a> <span class="mini">(${lst.length})</span>` : titulo}</td></tr>`;
+    let h = `<tr class="grp"><td class="col1">${toggle ? `<a href="#" onclick="${toggle};return false">${aberto ? '▾' : '▸'} ${titulo}</a> <span class="mini">(${lst.length})</span>` : titulo}</td><td colspan="${per.length}"></td><td class="tot"></td></tr>`;
     if (aberto) {
       const eP = r => Object.values(r.cel).some(c => c.itens.some(ehParc));
       const fx = lst.filter(r => !eP(r)), pc = lst.filter(eP);
       h += fx.map(linhaConta).join('');
       if (pc.length) h += `<tr class="subgrp"><td class="col1" colspan="${per.length + 2}">Parcelados <span class="mini">(${pc.length})</span></td></tr>` + pc.map(linhaConta).join('');
-      h += `<tr><td class="col1 add-l" colspan="${per.length + 2}"><a href="#" onclick="novaLinhaAno('${tipo}');return false">+ conta</a></td></tr>`;
+      h += `<tr><td class="col1 add-l"><a href="#" onclick="novaLinhaAno('${tipo}');return false">+ conta</a></td><td colspan="${per.length}"></td><td class="tot"></td></tr>`;
     }
     return h;
   };
@@ -606,7 +607,15 @@ async function telaAno() {
     </tbody></table></div>
   <p class="mini">Valores somam as contas de mesmo nome no mês (parcelas como "Argo 43/60" ficam na linha Argo). Colunas em itálico são previsão automática, feita a partir da aba Contas fixas: mudar um valor ali lança o mês.</p>`;
   pintar(html);
+  ajustarGrade();
 }
+// a grade do Ano ocupa a altura que sobra na tela: a coluna Total e as linhas de sobra ficam sempre à vista
+function ajustarGrade() {
+  const g = document.querySelector('.grade.ano'); if (!g) return;
+  const topo = g.getBoundingClientRect().top + window.scrollY;
+  g.style.maxHeight = Math.max(300, window.innerHeight - topo - 34) + 'px';
+}
+window.addEventListener('resize', ajustarGrade);
 // edição direto na grade
 function editarCelula(td, tipo, k, p) {
   if (td.querySelector('input')) return;
