@@ -151,6 +151,8 @@ dialog .pe{padding:8px 14px;border-top:1px solid var(--pauta);text-align:right}
 .grade tr.forte.pagar td{bottom:27px}
 .grade tr.forte.sobra td{bottom:0;background:var(--tinta);color:#fff;font-size:15px}
 .grade tr.forte.sobra td.neg{color:#FF9C92}
+.cards.ano .card{padding-top:7px;padding-bottom:7px}
+.grade.ano{max-height:calc(100vh - 205px);min-height:260px}
 .grade th.tot,.grade td.tot{position:sticky;right:0;z-index:2;background:var(--papel);font-weight:700;border-left:2px solid var(--pauta)}
 .grade thead th.tot{background:var(--tinta);z-index:4}
 .grade tr.forte td.tot{z-index:4;background:var(--cor2)}
@@ -172,6 +174,8 @@ dialog .pe{padding:8px 14px;border-top:1px solid var(--pauta);text-align:right}
   .card{flex:1 1 45%;border-bottom:1px solid var(--pauta2)}
   .card.destaque{flex-basis:100%;border-radius:0 0 var(--r) var(--r)}
   .grade{max-height:calc(100vh - 96px)}
+  .cards.ano .card:not(.destaque){display:none}
+  .grade.ano{max-height:calc(100vh - 255px)}
   header .quem{display:none}
   .grade .col1{min-width:104px;max-width:120px}
   .grade td.cel{min-width:58px}
@@ -562,7 +566,7 @@ async function telaAno() {
       return `<td class="num cel ${prev ? 'prev' : ''} ${pago ? 'pg' : ''}" title="${esc(tit)}" onclick="editarCelula(this,'${r.tipo}','${esc(r.k).replace(/'/g, "\\'")}',${p})">${c ? v(c.v) : ''}</td>`;
     }).join('')}<td class="num tot">${v(total)}</td></tr>`;
   };
-  const linhaSoma = (rot, f, cls = '') => `<tr class="soma ${cls}"><td class="col1">${rot}</td>${per.map(p => { const x = f(rs[p]); return `<td class="num ${x < 0 && cls.includes('sobra') ? 'neg' : ''}">${v(x)}</td>`; }).join('')}<td class="num tot ${f(tot) < 0 && cls.includes('sobra') ? 'neg' : ''}">${v(f(tot))}</td></tr>`;
+  const linhaSoma = (rot, f, cls = '') => `<tr class="soma ${cls}"><td class="col1">${rot}</td>${per.map(p => { const x = f(rs[p]); return `<td class="num ${x < 0 && cls.includes('sobra') ? 'neg' : ''}">${cls.includes('sobra') ? num(x) : v(x)}</td>`; }).join('')}<td class="num tot ${f(tot) < 0 && cls.includes('sobra') ? 'neg' : ''}">${v(f(tot))}</td></tr>`;
   const grupo = (tipo, titulo, aberto, toggle) => {
     const lst = [...grupos[tipo].values()];
     let h = `<tr class="grp"><td class="col1" colspan="${per.length + 2}">${toggle ? `<a href="#" onclick="${toggle};return false">${aberto ? '▾' : '▸'} ${titulo}</a> <span class="mini">(${lst.length})</span>` : titulo}</td></tr>`;
@@ -578,14 +582,14 @@ async function telaAno() {
   const visaAberta = ler('visaAberta', false);
   let html = `<div class="barra">${selAno('E.ano=+this.value;desenhar()')}
     <span class="mini">Clique num valor para mudar · clique no mês para abrir · <span class="leg pg">pago</span> <span class="leg prev">previsão</span></span></div>
-  <div class="cards">
+  <div class="cards ano">
     <div class="card"><div class="rot">Receitas ${E.ano}</div><div class="val">${brl(tot.receita)}</div></div>
     <div class="card"><div class="rot">Contas</div><div class="val">${brl(tot.despesa)}</div></div>
     <div class="card"><div class="rot">Fatura VISA</div><div class="val">${brl(tot.visa)}</div></div>
     <div class="card"><div class="rot">Parte do Muri</div><div class="val">${brl(tot.muri)}</div></div>
     <div class="card"><div class="rot">Total a pagar</div><div class="val">${brl(tot.total)}</div></div>
     <div class="card destaque"><div class="rot">Sobra do ano</div><div class="val ${tot.sobra < 0 ? 'neg' : 'pos'}">${brl(tot.sobra)}</div></div></div>
-  <div class="grade"><table>
+  <div class="grade ano"><table>
     <thead>${cab}</thead><tbody>
     ${grupo('receita', 'Receitas', true)}
     ${linhaSoma('Total receitas', r => r.receita)}
@@ -598,7 +602,7 @@ async function telaAno() {
     ${linhaSoma('Reservas feitas', r => r.reservaPaga)}
     ${linhaSoma('Reservas previstas', r => r.reservaPrev)}
     ${linhaSoma('Total a pagar', r => r.total, 'forte pagar')}
-    ${linhaSoma('Sobra', r => r.sobra, 'forte sobra')}
+    ${linhaSoma('Sobra do mês', r => r.sobra, 'forte sobra')}
     </tbody></table></div>
   <p class="mini">Valores somam as contas de mesmo nome no mês (parcelas como "Argo 43/60" ficam na linha Argo). Colunas em itálico são previsão automática, feita a partir da aba Contas fixas: mudar um valor ali lança o mês.</p>`;
   pintar(html);
