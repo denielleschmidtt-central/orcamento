@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2F5D50">
+<title>Orçamento</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%232F5D50'/><text x='32' y='44' font-size='34' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'>R$</text></svg>">
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{--cor:#2F5D50;--cor2:#E8F0ED;--texto:#1d2420;--suave:#6b7570;--linha:#e3e7e5;--fundo:#f6f7f6;--vermelho:#b3261e;--verde:#1e7a46;--r:10px}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--texto);background:var(--fundo);font-size:15px}
+button,input,select{font:inherit}
+header{background:var(--cor);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
+header h1{font-size:17px;margin:0;font-weight:600;flex:1}
+header .quem{font-size:13px;opacity:.85}
+header button{background:transparent;border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:8px;padding:4px 10px;cursor:pointer}
+nav{display:flex;gap:4px;background:#fff;border-bottom:1px solid var(--linha);padding:0 8px;overflow-x:auto;position:sticky;top:46px;z-index:4}
+nav button{background:none;border:0;border-bottom:3px solid transparent;padding:12px 12px 9px;cursor:pointer;color:var(--suave);white-space:nowrap}
+nav button.ativo{color:var(--cor);border-bottom-color:var(--cor);font-weight:600}
+main{max-width:1000px;margin:0 auto;padding:16px}
+.barra{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.barra select,.barra input{padding:7px 9px;border:1px solid var(--linha);border-radius:8px;background:#fff}
+.btn{padding:7px 12px;border-radius:8px;border:1px solid var(--cor);background:var(--cor);color:#fff;cursor:pointer}
+.btn.sec{background:#fff;color:var(--cor)}
+.btn.peq{padding:3px 9px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:default}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:16px}
+.card{background:#fff;border:1px solid var(--linha);border-radius:var(--r);padding:10px 12px}
+.card .rot{font-size:12px;color:var(--suave)}
+.card .val{font-size:19px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+.card.destaque{border-color:var(--cor);background:var(--cor2)}
+.neg{color:var(--vermelho)}.pos{color:var(--verde)}
+section.bloco{background:#fff;border:1px solid var(--linha);border-radius:var(--r);margin-bottom:14px;overflow:hidden}
+section.bloco h2{font-size:15px;margin:0;padding:10px 12px;border-bottom:1px solid var(--linha);display:flex;align-items:center;gap:8px}
+section.bloco h2 .soma{margin-left:auto;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse}
+td,th{padding:6px 8px;border-bottom:1px solid var(--linha);text-align:left;vertical-align:middle}
+th{font-size:12px;color:var(--suave);font-weight:500;background:#fafbfa}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+tr.pago td{color:var(--suave)}
+td input.desc{width:100%;border:1px solid transparent;padding:4px 6px;border-radius:6px;background:transparent}
+td input.valor{width:100px;text-align:right;border:1px solid transparent;padding:4px 6px;border-radius:6px;background:transparent;font-variant-numeric:tabular-nums}
+td input:hover{border-color:var(--linha)}td input:focus{border-color:var(--cor);outline:0;background:#fff}
+td select{border:1px solid var(--linha);border-radius:6px;padding:3px;background:#fff;font-size:13px}
+td .x{background:none;border:0;color:var(--suave);cursor:pointer;font-size:17px;padding:0 4px}
+td .x:hover{color:var(--vermelho)}
+.add{padding:8px 12px}
+.add button{background:none;border:1px dashed var(--linha);color:var(--cor);border-radius:8px;padding:5px 10px;cursor:pointer}
+.vazio{padding:16px;color:var(--suave);text-align:center}
+.aviso{background:#fff8e6;border:1px solid #f1dca4;border-radius:var(--r);padding:10px 12px;margin-bottom:14px;font-size:14px}
+.erro{background:#fdecea;border-color:#f3b8b2}
+.ok{background:#eaf6ee;border-color:#b6dcc3}
+.login{max-width:360px;margin:12vh auto;background:#fff;border:1px solid var(--linha);border-radius:14px;padding:24px}
+.login h1{margin:0 0 4px;font-size:22px;color:var(--cor)}
+.login p{color:var(--suave);margin:0 0 18px}
+.login label{display:block;font-size:13px;color:var(--suave);margin:10px 0 4px}
+.login input{width:100%;padding:10px;border:1px solid var(--linha);border-radius:8px}
+.login .btn{width:100%;margin-top:16px;padding:10px}
+.chip{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;background:var(--cor2);color:var(--cor)}
+.mini{font-size:12px;color:var(--suave)}
+.rolar{overflow-x:auto}
+.barrinha{height:6px;background:var(--linha);border-radius:3px;overflow:hidden;min-width:60px}
+.barrinha span{display:block;height:100%;background:var(--cor)}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#1d2420;color:#fff;padding:9px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
+#toast.mostra{opacity:.95}
+dialog{border:1px solid var(--linha);border-radius:12px;padding:0;max-width:560px;width:94vw}
+dialog .cab{padding:12px 14px;border-bottom:1px solid var(--linha);font-weight:600}
+dialog .corpo{padding:12px 14px;max-height:60vh;overflow:auto}
+dialog .pe{padding:10px 14px;border-top:1px solid var(--linha);text-align:right}
+.opcao{display:flex;justify-content:space-between;gap:8px;padding:8px;border:1px solid var(--linha);border-radius:8px;margin-bottom:6px;cursor:pointer}
+.opcao:hover{border-color:var(--cor);background:var(--cor2)}
+.opcao.exato{border-color:var(--verde)}
+@media (max-width:600px){
+  main{padding:10px}
+  td,th{padding:5px 4px}
+  td input.valor{width:92px;padding:4px 2px}
+  .so-largo{display:none}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast"></div>
+<dialog id="dlg"><div class="cab" id="dlgCab"></div><div class="corpo" id="dlgCorpo"></div><div class="pe"><button class="btn sec" onclick="dlg.close()">Fechar</button></div></dialog>
+
+<script>
+'use strict';
+// ---------------------------------------------------------------
+// Utilidades
+// ---------------------------------------------------------------
+const PERIODOS = ['', 'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto',
+  'Setembro', 'Outubro', 'Novembro', 'Dezembro', 'Férias', '13º (1ª parcela)', '13º (2ª parcela)'];
+const ABREV = ['', 'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez', 'Férias', '13º 1ª', '13º 2ª'];
+const SECOES = [
+  { tipo: 'receita', titulo: 'Receitas', ajuda: 'Salário, vale e outras entradas' },
+  { tipo: 'despesa', titulo: 'Contas do mês', ajuda: 'Coluna Muri: ½ = ele paga metade; Muri = ele paga tudo' },
+  { tipo: 'visa', titulo: 'Fatura VISA', ajuda: 'Compras e parcelas que vêm no cartão' },
+  { tipo: 'acerto_muri', titulo: 'Previsão do Muri', ajuda: 'Quanto vocês esperam que ele coloque além dos rateios; o que chegou de fato aparece em Acerto Muri' },
+];
+const RESERVAS = ['previd', 'emerg', 'poupan'];
+const brl = v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const num = v => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const lerNum = s => { s = String(s).trim().replace(/\s|R\$/g, ''); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); const n = parseFloat(s); return isNaN(n) ? null : Math.round(n * 100) / 100; };
+const cents = v => Math.round((Number(v) || 0) * 100);
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('mostra'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('mostra'), 2600); }
+function guardar(k, v) { try { localStorage.setItem('contas_' + k, JSON.stringify(v)); } catch (e) { } }
+function ler(k, padrao) { try { const v = localStorage.getItem('contas_' + k); return v === null ? padrao : JSON.parse(v); } catch (e) { return padrao; } }
+const dlg = document.getElementById('dlg');
+function abrirDialogo(titulo, html) { document.getElementById('dlgCab').textContent = titulo; document.getElementById('dlgCorpo').innerHTML = html; dlg.showModal(); }
+
+// ---------------------------------------------------------------
+// Banco (Supabase)
+// ---------------------------------------------------------------
+const CFG = window.CONTAS_CONFIG || {};
+let sb = null;
+if (window.__CLIENTE_TESTE__) sb = window.__CLIENTE_TESTE__;
+else if (CFG.url && CFG.chave && window.supabase) sb = window.supabase.createClient(CFG.url, CFG.chave);
+
+async function run(p) { const { data, error } = await p; if (error) throw error; return data; }
+async function falha(e) { console.error(e); toast('Erro: ' + (e.message || e)); }
+
+const cache = {}; // ano -> lançamentos
+async function carregarAno(ano, forcar) {
+  if (cache[ano] && !forcar) return cache[ano];
+  let todos = [], de = 0;
+  while (true) {
+    const lote = await run(sb.from('lancamentos').select('*').eq('ano', ano).order('periodo').order('ordem').order('id').range(de, de + 999));
+    todos = todos.concat(lote);
+    if (lote.length < 1000) break;
+    de += 1000;
+  }
+  cache[ano] = todos;
+  return todos;
+}
+
+// ---------------------------------------------------------------
+// Cálculos
+// ---------------------------------------------------------------
+function resumo(itens) {
+  const r = { receita: 0, despesa: 0, visa: 0, muri: 0, qtd: 0, pagos: 0, reservaPrev: 0, reservaPaga: 0, previdPrev: 0, previdPaga: 0 };
+  for (const l of itens) {
+    const v = Number(l.valor) || 0;
+    if (l.tipo === 'receita') r.receita += v;
+    else if (l.tipo === 'despesa' || l.tipo === 'visa') {
+      r[l.tipo] += v; r.muri += v * (Number(l.rateio_muri) || 0);
+      r.qtd++; if (l.pago) r.pagos++;
+      const d = l.descricao.toLowerCase();
+      if (l.tipo === 'despesa' && RESERVAS.some(p => d.startsWith(p))) {
+        r.reservaPrev += v; if (l.pago) r.reservaPaga += v;
+        if (d.startsWith('previd')) { r.previdPrev += v; if (l.pago) r.previdPaga += v; }
+      }
+    } else if (l.tipo === 'acerto_muri') r.muri += v;
+  }
+  r.total = r.despesa + r.visa - r.muri;
+  r.sobra = r.receita - r.total;
+  return r;
+}
+
+// ---------------------------------------------------------------
+// Estado e navegação
+// ---------------------------------------------------------------
+const hoje = new Date();
+const E = {
+  tela: ler('tela', 'mes'),
+  ano: hoje.getFullYear(),
+  periodo: hoje.getMonth() + 1,
+  email: '',
+};
+const HOJE_ANO = hoje.getFullYear(), HOJE_MES = hoje.getMonth() + 1;
+const ANO_LIMITE = HOJE_ANO + 5; // sempre 5 anos à frente
+const ANOS = []; for (let a = 2024; a <= ANO_LIMITE; a++) ANOS.push(a);
+const TELAS = [['mes', 'Mês'], ['ano', 'Ano'], ['prev', 'Previsão 5 anos'], ['muri', 'Acerto Muri'], ['stream', 'Streamings'], ['extrato', 'Extrato']];
+
+// ---------------------------------------------------------------
+// Previsão: contas previstas + reajuste anual
+// ---------------------------------------------------------------
+let MODELO = null, REAJ = 5;
+async function carregarModelo(forcar) {
+  if (MODELO && !forcar) return MODELO;
+  MODELO = await run(sb.from('contas_previstas').select('*').order('ordem').order('id'));
+  const cfg = await run(sb.from('configuracoes').select('*'));
+  const r = cfg.find(c => c.chave === 'reajuste_padrao'); REAJ = r ? Number(r.valor) : 5;
+  return MODELO;
+}
+function ehFuturo(ano, p) { if (ano > HOJE_ANO) return true; if (ano < HOJE_ANO) return false; return p <= 12 && p > HOJE_MES; }
+function pctDe(c) { return c.reajuste_pct === null || c.reajuste_pct === undefined || c.reajuste_pct === '' ? REAJ : Number(c.reajuste_pct); }
+function valorNoAno(c, ano) { return Math.round(Number(c.valor) * Math.pow(1 + pctDe(c) / 100, Math.max(0, ano - c.ano_base)) * 100) / 100; }
+function projetar(ano, p) {
+  const out = [];
+  for (const c of MODELO || []) {
+    if (!c.ativo || !(c.periodos || []).includes(p)) continue;
+    if (ano < c.ano_base || (ano === c.ano_base && p <= 12 && p < c.mes_base)) continue;
+    let desc = c.descricao;
+    if (c.parcela_total) {
+      if (p > 12) continue;
+      const n = (c.parcela_ref || 1) + (ano - c.ano_base) * 12 + (p - c.mes_base);
+      if (n < 1 || n > c.parcela_total) continue;
+      desc = `${c.descricao} ${n}/${c.parcela_total}`;
+    }
+    out.push({ id: 'p' + c.id, previsto: true, ano, periodo: p, tipo: c.tipo, descricao: desc, valor: valorNoAno(c, ano), rateio_muri: Number(c.rateio_muri) || 0, pago: false, ordem: c.ordem });
+  }
+  return out;
+}
+// itens de um período: os lançados; se não houver e for futuro, a previsão
+function itensPeriodo(todos, ano, p) {
+  const real = todos.filter(l => l.periodo === p);
+  if (real.length) return { itens: real, previsto: false };
+  if (ehFuturo(ano, p)) return { itens: projetar(ano, p), previsto: true };
+  return { itens: [], previsto: false };
+}
+// transforma a previsão do período em lançamentos de verdade
+async function lancarPrevisao(ano, p, silencioso) {
+  await carregarModelo();
+  const prev = projetar(ano, p);
+  if (!prev.length) return 0;
+  await run(sb.from('lancamentos').insert(prev.map(l => ({ ano, periodo: p, tipo: l.tipo, descricao: l.descricao, valor: l.valor, rateio_muri: l.rateio_muri, ordem: l.ordem, pago: false }))));
+  await carregarAno(ano, true);
+  if (!silencioso) { toast(`${prev.length} contas lançadas em ${PERIODOS[p]}/${ano}`); desenhar(); }
+  return prev.length;
+}
+async function garantirReal(ano, p) {
+  const todos = await carregarAno(ano);
+  if (!todos.some(l => l.periodo === p) && ehFuturo(ano, p)) await lancarPrevisao(ano, p, true);
+}
+
+function irPara(tela) { E.tela = tela; guardar('tela', tela); desenhar(); }
+
+function moldura(conteudo) {
+  return `<header><h1>Orçamento</h1><span class="quem so-largo">${esc(E.email)}</span><button onclick="sair()">Sair</button></header>
+  <nav>${TELAS.map(([k, n]) => `<button class="${E.tela === k ? 'ativo' : ''}" onclick="irPara('${k}')">${n}</button>`).join('')}</nav>
+  <main id="tela">${conteudo}</main>`;
+}
+
+function selAno(onchange) { return `<select onchange="${onchange}">${ANOS.map(a => `<option ${a === E.ano ? 'selected' : ''}>${a}</option>`).join('')}</select>`; }
+function selPeriodo(onchange) { return `<select onchange="${onchange}">${PERIODOS.map((p, i) => i ? `<option value="${i}" ${i === E.periodo ? 'selected' : ''}>${p}</option>` : '').join('')}</select>`; }
+
+async function desenhar() {
+  const app = document.getElementById('app');
+  if (!sb) { app.innerHTML = `<div class="login"><h1>Orçamento</h1><div class="aviso erro">Falta configurar o arquivo <b>config.js</b> com o endereço e a chave do Supabase.</div></div>`; return; }
+  if (!E.email) return telaLogin();
+  app.innerHTML = moldura('<div class="vazio">Carregando…</div>');
+  try {
+    if (E.tela === 'mes') await telaMes();
+    else if (E.tela === 'ano') await telaAno();
+    else if (E.tela === 'prev') await telaPrevisao();
+    else if (E.tela === 'muri') await telaMuri();
+    else if (E.tela === 'stream') await telaStreamings();
+    else if (E.tela === 'extrato') await telaExtrato();
+  } catch (e) { document.getElementById('tela').innerHTML = `<div class="aviso erro">Não foi possível carregar: ${esc(e.message || e)}</div>`; console.error(e); }
+}
+function pintar(html) { document.getElementById('tela').innerHTML = html; }
+
+// ---------------------------------------------------------------
+// Login
+// ---------------------------------------------------------------
+function telaLogin(msg) {
+  document.getElementById('app').innerHTML = `<form class="login" onsubmit="entrar(event)">
+    <h1>Orçamento</h1><p>Entre com o seu e-mail e senha.</p>
+    ${msg ? `<div class="aviso erro">${esc(msg)}</div>` : ''}
+    <label>E-mail</label><input id="lEmail" type="email" autocomplete="username" required>
+    <label>Senha</label><input id="lSenha" type="password" autocomplete="current-password" required>
+    <button class="btn" id="lBtn">Entrar</button></form>`;
+}
+async function entrar(ev) {
+  ev.preventDefault();
+  const btn = document.getElementById('lBtn'); btn.disabled = true; btn.textContent = 'Entrando…';
+  const { data, error } = await sb.auth.signInWithPassword({ email: document.getElementById('lEmail').value.trim(), password: document.getElementById('lSenha').value });
+  if (error) return telaLogin('E-mail ou senha incorretos.');
+  E.email = data.user.email;
+  desenhar();
+}
+async function sair() { await sb.auth.signOut(); E.email = ''; Object.keys(cache).forEach(k => delete cache[k]); desenhar(); }
+
+// ---------------------------------------------------------------
+// Tela: Mês
+// ---------------------------------------------------------------
+async function telaMes() {
+  const todos = await carregarAno(E.ano); await carregarModelo();
+  const { itens, previsto } = itensPeriodo(todos, E.ano, E.periodo);
+  const r = resumo(itens);
+  let html = `<div class="barra">
+    <button class="btn sec peq" onclick="moverPeriodo(-1)" title="Anterior">◀</button>
+    ${selAno('E.ano=+this.value;desenhar()')} ${selPeriodo('E.periodo=+this.value;desenhar()')}
+    <button class="btn sec peq" onclick="moverPeriodo(1)" title="Próximo">▶</button>
+    <span class="mini" style="margin-left:auto">${r.pagos} de ${r.qtd} contas pagas</span></div>`;
+  if (previsto) {
+    html += `<div class="aviso"><b>Previsão automática</b> de ${PERIODOS[E.periodo]}/${E.ano}, feita a partir das contas previstas com reajuste anual (padrão ${num(REAJ)}%).
+      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" onclick="lancarPrevisao(E.ano,E.periodo)">Lançar este mês</button>
+      <button class="btn sec" onclick="irPara('prev')">Editar contas previstas</button></div>
+      <div class="mini" style="margin-top:6px">Ao lançar, o mês vira lançamentos normais: dá para mudar valores, incluir contas e marcar como pago. Contas novas adicionadas aqui também lançam o mês.</div></div>`;
+  } else if (!itens.length) {
+    html += `<div class="aviso">Nada lançado em <b>${PERIODOS[E.periodo]} de ${E.ano}</b>.
+      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" onclick="copiarAnterior()">Copiar do período anterior</button>
+      <button class="btn sec" onclick="adicionar('despesa')">Começar vazio</button></div>
+      <div class="mini" style="margin-top:6px">A cópia avança as parcelas (ex.: Argo 43/60 → 44/60) e deixa de fora as que terminaram. Nada vem marcado como pago.</div></div>`;
+  }
+  html += `<div class="cards">
+    <div class="card"><div class="rot">Receitas</div><div class="val">${brl(r.receita)}</div></div>
+    <div class="card"><div class="rot">Contas</div><div class="val">${brl(r.despesa)}</div></div>
+    <div class="card"><div class="rot">Fatura VISA</div><div class="val">${brl(r.visa)}</div></div>
+    <div class="card"><div class="rot">Parte do Muri</div><div class="val">${brl(r.muri)}</div></div>
+    <div class="card"><div class="rot">Total a pagar</div><div class="val">${brl(r.total)}</div></div>
+    <div class="card destaque"><div class="rot">Sobra</div><div class="val ${r.sobra < 0 ? 'neg' : 'pos'}">${brl(r.sobra)}</div></div></div>`;
+  if (r.reservaPrev > 0) html += `<div class="aviso ${r.reservaPaga >= r.reservaPrev ? 'ok' : ''}">Reservas (previdência, emergência, poupança): <b>${brl(r.reservaPaga)}</b> feitas de ${brl(r.reservaPrev)} previstas. Marque como paga quando o dinheiro sair da conta.</div>`;
+  for (const s of SECOES) {
+    const lista = itens.filter(l => l.tipo === s.tipo);
+    if (s.tipo === 'acerto_muri' && !lista.length) { html += `<div class="mini" style="margin:-4px 0 14px"><a href="#" onclick="adicionar('acerto_muri');return false">+ lançar uma previsão de quanto o Muri vai colocar</a></div>`; continue; }
+    const soma = lista.reduce((a, l) => a + (Number(l.valor) || 0), 0);
+    const temMuri = s.tipo === 'despesa' || s.tipo === 'visa';
+    const temPago = temMuri;
+    html += `<section class="bloco"><h2>${s.titulo} <span class="mini">${s.ajuda}</span><span class="soma">${brl(soma)}</span></h2>
+      ${s.tipo === 'visa' && lista.length ? `<div style="padding:6px 12px;border-bottom:1px solid var(--linha)"><button class="btn sec peq" onclick="pagarTodos('visa')">Marcar fatura inteira como paga</button></div>` : ''}
+      <table><thead><tr>${temPago ? '<th style="width:34px">Pago</th>' : ''}<th>Descrição</th><th class="num">Valor</th>${temMuri ? '<th>Muri</th>' : ''}<th style="width:30px"></th></tr></thead><tbody>
+      ${lista.map(l => l.previsto ? linhaPrev(l, temMuri, temPago) : linhaLanc(l, temMuri, temPago)).join('') || `<tr><td colspan="5" class="vazio">Nenhum lançamento</td></tr>`}
+      </tbody></table><div class="add"><button onclick="adicionar('${s.tipo}')">+ adicionar</button></div></section>`;
+  }
+  pintar(html);
+}
+function linhaLanc(l, temMuri, temPago) {
+  const rat = Number(l.rateio_muri) || 0;
+  return `<tr class="${l.pago ? 'pago' : ''}" data-id="${l.id}">
+    ${temPago ? `<td><input type="checkbox" ${l.pago ? 'checked' : ''} onchange="salvar(${l.id},{pago:this.checked})" title="${l.extrato_id ? 'Vinculado ao extrato' : ''}"></td>` : ''}
+    <td><input class="desc" value="${esc(l.descricao)}" onchange="mudarDesc(${l.id},this)">${l.extrato_id ? ' <span class="chip">extrato</span>' : ''}</td>
+    <td class="num"><input class="valor" inputmode="decimal" value="${num(l.valor)}" onchange="mudarValor(${l.id},this)"></td>
+    ${temMuri ? `<td><select onchange="salvar(${l.id},{rateio_muri:+this.value})"><option value="0" ${rat === 0 ? 'selected' : ''}>—</option><option value="0.5" ${rat === 0.5 ? 'selected' : ''}>½</option><option value="1" ${rat === 1 ? 'selected' : ''}>Muri</option></select></td>` : ''}
+    <td><button class="x" title="Excluir" onclick="excluir(${l.id})">×</button></td></tr>`;
+}
+function linhaPrev(l, temMuri, temPago) {
+  const rat = Number(l.rateio_muri) || 0;
+  return `<tr style="font-style:italic;color:var(--suave)">${temPago ? '<td></td>' : ''}<td style="padding-left:14px">${esc(l.descricao)} <span class="chip">previsto</span></td>
+    <td class="num" style="padding-right:14px">${num(l.valor)}</td>${temMuri ? `<td class="mini">${rat === 1 ? 'Muri' : rat === 0.5 ? '½' : '—'}</td>` : ''}<td></td></tr>`;
+}
+function moverPeriodo(d) {
+  let p = E.periodo + d, a = E.ano;
+  // ordem de navegação: meses 1..12; férias e 13º só pelo seletor
+  if (E.periodo > 12) p = d > 0 ? 1 : 12;
+  if (p > 12) { p = 1; a++; } if (p < 1) { p = 12; a--; }
+  if (!ANOS.includes(a)) return;
+  E.periodo = p; E.ano = a; desenhar();
+}
+function achar(id) { for (const a in cache) { const l = cache[a].find(x => x.id === id); if (l) return l; } }
+async function salvar(id, mud, redesenhar = true) {
+  try {
+    const [nova] = await run(sb.from('lancamentos').update(mud).eq('id', id).select());
+    const l = achar(id); if (l && nova) Object.assign(l, nova);
+    if (redesenhar) desenhar();
+  } catch (e) { falha(e); }
+}
+function mudarValor(id, inp) { const v = lerNum(inp.value); if (v === null) { toast('Valor inválido'); return desenhar(); } salvar(id, { valor: v }); }
+function mudarDesc(id, inp) { const v = inp.value.trim(); if (!v) { toast('A descrição não pode ficar vazia'); return desenhar(); } salvar(id, { descricao: v }); }
+async function excluir(id) {
+  const l = achar(id); if (!l) return;
+  if (!confirm(`Excluir "${l.descricao}" (${brl(l.valor)})?`)) return;
+  try { await run(sb.from('lancamentos').delete().eq('id', id)); cache[l.ano] = cache[l.ano].filter(x => x.id !== id); desenhar(); } catch (e) { falha(e); }
+}
+async function adicionar(tipo) {
+  const desc = prompt(tipo === 'acerto_muri' ? 'Descrição (ex.: Previsão Muri):' : 'Descrição:', tipo === 'acerto_muri' ? 'Previsão Muri' : '');
+  if (!desc || !desc.trim()) return;
+  const v = lerNum(prompt('Valor (R$):', '0,00') || '');
+  if (v === null) return toast('Valor inválido');
+  try {
+    await garantirReal(E.ano, E.periodo);
+    const itens = (cache[E.ano] || []).filter(l => l.periodo === E.periodo && l.tipo === tipo);
+    const ordem = itens.reduce((m, l) => Math.max(m, l.ordem), 0) + 1;
+    const [novo] = await run(sb.from('lancamentos').insert({ ano: E.ano, periodo: E.periodo, tipo, descricao: desc.trim(), valor: v, ordem }).select());
+    cache[E.ano].push(novo); desenhar();
+  } catch (e) { falha(e); }
+}
+async function pagarTodos(tipo) {
+  const ids = cache[E.ano].filter(l => l.periodo === E.periodo && l.tipo === tipo && !l.pago).map(l => l.id);
+  if (!ids.length) return toast('Já está tudo marcado');
+  try { await run(sb.from('lancamentos').update({ pago: true }).in('id', ids)); await carregarAno(E.ano, true); desenhar(); } catch (e) { falha(e); }
+}
+// avança "43/60" → "44/60"; devolve null se a parcela já era a última
+function avancarParcela(desc) {
+  const m = desc.match(/(\d+)\s*\/\s*(\d+)/);
+  if (!m) return desc;
+  const at = +m[1], tot = +m[2];
+  if (at >= tot) return null;
+  return desc.replace(m[0], `${at + 1}/${tot}`);
+}
+async function copiarAnterior() {
+  let a = E.ano, p = E.periodo - 1;
+  if (E.periodo > 12) p = 12; // férias/13º copiam de dezembro? não: copia do mesmo período do ano anterior
+  if (E.periodo > 12) { a = E.ano - 1; p = E.periodo; }
+  else if (p < 1) { p = 12; a--; }
+  const origem = (await carregarAno(a)).filter(l => l.periodo === p);
+  if (!origem.length) return toast(`Nada em ${PERIODOS[p]} de ${a} para copiar`);
+  const novos = [];
+  for (const l of origem) {
+    const d = avancarParcela(l.descricao);
+    if (d === null) continue;
+    novos.push({ ano: E.ano, periodo: E.periodo, tipo: l.tipo, descricao: d, valor: l.valor, rateio_muri: l.rateio_muri, ordem: l.ordem, pago: false });
+  }
+  try { await run(sb.from('lancamentos').insert(novos)); await carregarAno(E.ano, true); toast(`${novos.length} lançamentos copiados de ${PERIODOS[p]}/${a}`); desenhar(); } catch (e) { falha(e); }
+}
+
+// ---------------------------------------------------------------
+// Tela: Ano
+// ---------------------------------------------------------------
+async function telaAno() {
+  const todos = await carregarAno(E.ano); await carregarModelo();
+  const linhas = [], todosItens = [];
+  for (let p = 1; p <= 15; p++) {
+    const { itens: it, previsto } = itensPeriodo(todos, E.ano, p);
+    if (!it.length && p > 12) continue;
+    todosItens.push(...it);
+    linhas.push([p, resumo(it), it.length, previsto]);
+  }
+  const tot = resumo(todosItens);
+  let html = `<div class="barra">${selAno('E.ano=+this.value;desenhar()')}<span class="mini">Clique num período para abrir.</span></div>
+  <div class="cards">
+    <div class="card"><div class="rot">Receitas do ano</div><div class="val">${brl(tot.receita)}</div></div>
+    <div class="card"><div class="rot">Total a pagar no ano</div><div class="val">${brl(tot.total)}</div></div>
+    <div class="card destaque"><div class="rot">Sobra do ano</div><div class="val ${tot.sobra < 0 ? 'neg' : 'pos'}">${brl(tot.sobra)}</div></div>
+    <div class="card"><div class="rot">Previdência feita / prevista</div><div class="val ${tot.previdPaga < tot.previdPrev ? 'neg' : ''}">${brl(tot.previdPaga)}</div><div class="mini">de ${brl(tot.previdPrev)}</div></div>
+  </div>
+  <section class="bloco"><div class="rolar"><table><thead><tr><th>Período</th><th class="num">Receitas</th><th class="num">Contas</th><th class="num so-largo">VISA</th><th class="num so-largo">Muri</th><th class="num">Sobra</th><th class="so-largo">Pagas</th><th class="num">Reservas feitas</th></tr></thead><tbody>
+  ${linhas.map(([p, r, n, prev]) => `<tr style="cursor:pointer${prev ? ';font-style:italic' : ''}" onclick="E.periodo=${p};irPara('mes')">
+     <td>${ABREV[p]}${n ? '' : ' <span class="mini">vazio</span>'}${prev ? ' <span class="chip">previsto</span>' : ''}</td><td class="num">${num(r.receita)}</td><td class="num">${num(r.despesa)}</td>
+     <td class="num so-largo">${num(r.visa)}</td><td class="num so-largo">${num(r.muri)}</td>
+     <td class="num ${r.sobra < 0 ? 'neg' : 'pos'}">${num(r.sobra)}</td>
+     <td class="so-largo">${r.qtd ? `<div class="barrinha" title="${r.pagos} de ${r.qtd}"><span style="width:${Math.round(100 * r.pagos / r.qtd)}%"></span></div>` : ''}</td>
+     <td class="num ${r.reservaPaga < r.reservaPrev ? 'neg' : ''}">${r.reservaPrev ? `${num(r.reservaPaga)} <span class="mini">/ ${num(r.reservaPrev)}</span>` : '—'}</td></tr>`).join('')}
+  <tr style="font-weight:600"><td>Total</td><td class="num">${num(tot.receita)}</td><td class="num">${num(tot.despesa)}</td><td class="num so-largo">${num(tot.visa)}</td><td class="num so-largo">${num(tot.muri)}</td><td class="num ${tot.sobra < 0 ? 'neg' : 'pos'}">${num(tot.sobra)}</td><td class="so-largo"></td><td class="num">${num(tot.reservaPaga)} <span class="mini">/ ${num(tot.reservaPrev)}</span></td></tr>
+  </tbody></table></div></section>
+  <p class="mini">Meses em itálico são previsão automática (tela Previsão 5 anos). Reservas = linhas de contas que começam com Previdência, Emergência ou Poupança. "Feitas" = marcadas como pagas.</p>`;
+  pintar(html);
+}
+
+// ---------------------------------------------------------------
+// Tela: Previsão 5 anos
+// ---------------------------------------------------------------
+const TIPOS_PREV = [['receita', 'Receitas'], ['acerto_muri', 'Previsão do Muri'], ['despesa', 'Contas'], ['visa', 'Fatura VISA']];
+function quandoTexto(ps) {
+  const a = (ps || []).slice().sort((x, y) => x - y).join(',');
+  if (a === '1,2,3,4,5,6,7,8,9,10,11,12') return 'todos';
+  if ((ps || []).length === 1) return String(ps[0]);
+  return 'outro:' + a;
+}
+function selQuando(c) {
+  const v = quandoTexto(c.periodos);
+  const ops = [['todos', 'Todo mês']].concat(PERIODOS.slice(1).map((n, i) => [String(i + 1), i < 12 ? 'Só em ' + n.toLowerCase() : n]));
+  if (v.startsWith('outro:')) ops.push([v, 'Períodos ' + v.slice(6)]);
+  return `<select onchange="mudarQuando(${c.id},this.value)">${ops.map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+}
+async function telaPrevisao() {
+  await carregarModelo(true);
+  const anos = []; for (let a = HOJE_ANO; a <= ANO_LIMITE; a++) anos.push(a);
+  const res = [];
+  for (const a of anos) {
+    const todos = await carregarAno(a); const it = []; let prevMeses = 0;
+    for (let p = 1; p <= 15; p++) { const x = itensPeriodo(todos, a, p); it.push(...x.itens); if (x.previsto && x.itens.length && p <= 12) prevMeses++; }
+    res.push([a, resumo(it), prevMeses]);
+  }
+  let html = `<div class="aviso">O app prevê sempre os <b>5 próximos anos</b> a partir das contas abaixo. Cada valor estimado vale para o mês e ano em "a partir de". A cada ano seguinte, ele sobe pelo reajuste da conta, ou pelo padrão quando o campo fica vazio.
+    Meses já lançados usam os valores lançados; os outros usam a previsão.</div>
+  <div class="barra">Reajuste padrão: <input id="reajPad" inputmode="decimal" value="${num(REAJ)}" style="width:80px;text-align:right" onchange="salvarReajuste(this.value)"> % ao ano</div>
+  <section class="bloco"><h2>Resumo dos próximos anos</h2><div class="rolar"><table><thead><tr><th>Ano</th><th class="num">Receitas</th><th class="num">Total a pagar</th><th class="num">Sobra no ano</th><th class="num so-largo">Sobra por mês</th><th class="num">Previdência</th></tr></thead><tbody>
+  ${res.map(([a, r, pm]) => `<tr style="cursor:pointer" onclick="E.ano=${a};irPara('ano')"><td>${a}${pm ? ` <span class="chip">${pm === 12 ? 'previsto' : pm + ' meses previstos'}</span>` : ''}</td>
+    <td class="num">${num(r.receita)}</td><td class="num">${num(r.total)}</td><td class="num ${r.sobra < 0 ? 'neg' : 'pos'}">${num(r.sobra)}</td>
+    <td class="num so-largo ${r.sobra < 0 ? 'neg' : 'pos'}">${num(r.sobra / 12)}</td><td class="num">${num(r.previdPrev)}</td></tr>`).join('')}
+  </tbody></table></div></section>`;
+  for (const [tipo, titulo] of TIPOS_PREV) {
+    const lista = MODELO.filter(c => c.tipo === tipo);
+    html += `<section class="bloco"><h2>${titulo} previstas <span class="soma mini">valor em ${ANO_LIMITE}</span></h2><div class="rolar"><table><thead><tr>
+      <th style="width:34px">Ativa</th><th>Descrição</th><th class="num">Valor estimado</th><th>A partir de</th><th class="num">Reajuste %</th><th>Quando</th>${tipo === 'despesa' || tipo === 'visa' ? '<th>Muri</th>' : ''}<th class="so-largo">Parcelas</th><th class="num so-largo">Em ${ANO_LIMITE}</th><th></th></tr></thead><tbody>
+      ${lista.map(c => {
+        const rat = Number(c.rateio_muri) || 0;
+        return `<tr class="${c.ativo ? '' : 'pago'}"><td><input type="checkbox" ${c.ativo ? 'checked' : ''} onchange="salvarPrev(${c.id},{ativo:this.checked})"></td>
+        <td><input class="desc" value="${esc(c.descricao)}" onchange="this.value.trim()?salvarPrev(${c.id},{descricao:this.value.trim()}):desenhar()"></td>
+        <td class="num"><input class="valor" inputmode="decimal" value="${num(c.valor)}" onchange="const v=lerNum(this.value);v===null?desenhar():salvarPrev(${c.id},{valor:v})"></td>
+        <td><select onchange="salvarPrev(${c.id},{mes_base:+this.value})">${ABREV.slice(1, 13).map((m, i) => `<option value="${i + 1}" ${i + 1 === c.mes_base ? 'selected' : ''}>${m}</option>`).join('')}</select>
+            <select onchange="salvarPrev(${c.id},{ano_base:+this.value})">${ANOS.map(a => `<option ${a === c.ano_base ? 'selected' : ''}>${a}</option>`).join('')}</select></td>
+        <td class="num"><input class="valor" style="width:64px" inputmode="decimal" placeholder="${num(REAJ)}" value="${c.reajuste_pct === null || c.reajuste_pct === undefined ? '' : num(c.reajuste_pct)}" onchange="mudarReajConta(${c.id},this.value)"></td>
+        <td>${selQuando(c)}</td>
+        ${tipo === 'despesa' || tipo === 'visa' ? `<td><select onchange="salvarPrev(${c.id},{rateio_muri:+this.value})"><option value="0" ${rat === 0 ? 'selected' : ''}>—</option><option value="0.5" ${rat === 0.5 ? 'selected' : ''}>½</option><option value="1" ${rat === 1 ? 'selected' : ''}>Muri</option></select></td>` : ''}
+        <td class="so-largo mini"><input class="valor" style="width:44px" inputmode="numeric" placeholder="nº" value="${c.parcela_ref ?? ''}" title="Nº da parcela no mês de início" onchange="mudarParcela(${c.id},'parcela_ref',this.value)">/<input class="valor" style="width:44px" inputmode="numeric" placeholder="total" value="${c.parcela_total ?? ''}" onchange="mudarParcela(${c.id},'parcela_total',this.value)"></td>
+        <td class="num so-largo mini">${num(valorNoAno(c, ANO_LIMITE))}</td>
+        <td><button class="x" title="Excluir" onclick="excluirPrev(${c.id})">×</button></td></tr>`;
+      }).join('') || `<tr><td colspan="10" class="vazio">Nenhuma</td></tr>`}
+      </tbody></table></div><div class="add"><button onclick="novaPrev('${tipo}')">+ adicionar</button></div></section>`;
+  }
+  html += `<p class="mini">Parcelas: informe o nº da parcela no mês de início e o total (ex.: Argo 43/60 a partir de jan/2027). A conta some sozinha depois da última parcela. Para parcelas, deixe o reajuste em 0.</p>`;
+  pintar(html);
+}
+async function salvarPrev(id, mud) { try { await run(sb.from('contas_previstas').update(mud).eq('id', id).select()); await carregarModelo(true); desenhar(); } catch (e) { falha(e); } }
+function mudarQuando(id, v) { const ps = v === 'todos' ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : v.startsWith('outro:') ? v.slice(6).split(',').map(Number) : [+v]; salvarPrev(id, { periodos: ps }); }
+function mudarReajConta(id, v) { if (!String(v).trim()) return salvarPrev(id, { reajuste_pct: null }); const n = lerNum(v); if (n === null) return desenhar(); salvarPrev(id, { reajuste_pct: n }); }
+function mudarParcela(id, campo, v) { const n = String(v).trim() ? parseInt(v) : null; if (String(v).trim() && (isNaN(n) || n < 1)) return desenhar(); salvarPrev(id, { [campo]: n }); }
+async function salvarReajuste(v) {
+  const n = lerNum(v); if (n === null || n < -50 || n > 100) { toast('Reajuste inválido'); return desenhar(); }
+  try { await run(sb.from('configuracoes').upsert({ chave: 'reajuste_padrao', valor: n }, { onConflict: 'chave' }).select()); await carregarModelo(true); toast(`Reajuste padrão: ${num(n)}% ao ano`); desenhar(); } catch (e) { falha(e); }
+}
+async function excluirPrev(id) { const c = MODELO.find(x => x.id === id); if (!confirm(`Excluir a conta prevista "${c.descricao}"? Meses já lançados não mudam.`)) return; try { await run(sb.from('contas_previstas').delete().eq('id', id)); await carregarModelo(true); desenhar(); } catch (e) { falha(e); } }
+async function novaPrev(tipo) {
+  const desc = (prompt('Descrição da conta prevista:') || '').trim(); if (!desc) return;
+  const v = lerNum(prompt('Valor estimado por mês (R$):', '0,00') || ''); if (v === null) return toast('Valor inválido');
+  const ano = HOJE_MES === 12 ? HOJE_ANO + 1 : HOJE_ANO, mes = HOJE_MES === 12 ? 1 : HOJE_MES + 1;
+  try { await run(sb.from('contas_previstas').insert({ tipo, descricao: desc, valor: v, ano_base: ano, mes_base: mes, ordem: 99 }).select()); await carregarModelo(true); toast('Conta prevista criada: ajuste "a partir de", reajuste e quando'); desenhar(); } catch (e) { falha(e); }
+}
+
+// ---------------------------------------------------------------
+// Tela: Acerto Muri
+// ---------------------------------------------------------------
+async function telaMuri() {
+  const todos = await carregarAno(E.ano);
+  const filtro = ler('filtroMuri', 'MURIAN');
+  let entradas = [];
+  try {
+    entradas = await run(sb.from('extrato').select('data,valor,descricao').gt('valor', 0).ilike('descricao', `%${filtro}%`)
+      .gte('data', `${E.ano}-01-01`).lte('data', `${E.ano}-12-31`).order('data'));
+  } catch (e) { console.error(e); }
+  const recPorMes = {}; entradas.forEach(x => { const m = +x.data.slice(5, 7); recPorMes[m] = (recPorMes[m] || 0) + Number(x.valor); });
+  let html = `<div class="barra">${selAno('E.ano=+this.value;desenhar()')}
+    <span class="mini">Transferências do Muri no extrato contêm:</span>
+    <input value="${esc(filtro)}" style="width:130px" onchange="guardar('filtroMuri',this.value.trim());desenhar()"></div>
+    <div class="aviso">A parte prevista do Muri é calculada pelas contas marcadas com <b>½</b> ou <b>Muri</b> na tela do mês, mais a previsão lançada. Como o valor dele varia, o que vale é o <b>recebido</b>, que vem do extrato importado.</div>`;
+  let totP = 0, totR = 0, corpo = '';
+  for (let p = 1; p <= 15; p++) {
+    const it = todos.filter(l => l.periodo === p);
+    const r = resumo(it); const rec = p <= 12 ? (recPorMes[p] || 0) : 0;
+    if (!r.muri && !rec) continue;
+    totP += r.muri; totR += rec;
+    const det = it.filter(l => (l.tipo === 'acerto_muri') || Number(l.rateio_muri) > 0)
+      .map(l => `${esc(l.descricao)}: ${num(l.tipo === 'acerto_muri' ? l.valor : l.valor * l.rateio_muri)}`).join(' · ');
+    corpo += `<tr><td>${ABREV[p]}</td><td class="num">${num(r.muri)}</td><td class="num">${p <= 12 ? num(rec) : '—'}</td><td class="num ${p <= 12 && rec - r.muri < 0 ? 'neg' : ''}">${p <= 12 ? num(rec - r.muri) : '—'}</td><td class="mini so-largo">${det}</td></tr>`;
+  }
+  html += `<section class="bloco"><div class="rolar"><table><thead><tr><th>Período</th><th class="num">Parte do Muri</th><th class="num">Recebido</th><th class="num">Diferença</th><th class="so-largo">De onde vem</th></tr></thead><tbody>
+    ${corpo || '<tr><td colspan="5" class="vazio">Nada neste ano</td></tr>'}
+    ${corpo ? `<tr style="font-weight:600"><td>Total</td><td class="num">${num(totP)}</td><td class="num">${num(totR)}</td><td class="num">${num(totR - totP)}</td><td class="so-largo"></td></tr>` : ''}
+    </tbody></table></div></section>`;
+  pintar(html);
+}
+
+// ---------------------------------------------------------------
+// Tela: Streamings
+// ---------------------------------------------------------------
+async function telaStreamings() {
+  const lista = await run(sb.from('streamings').select('*').order('ordem').order('id'));
+  const pessoas = [...new Set(lista.flatMap(s => Object.keys(s.cotas || {})))];
+  const minha = ler('pessoaStream', pessoas.includes('Deni') ? 'Deni' : pessoas[0] || '');
+  const parte = (s, p) => { const c = s.cotas || {}; const t = Object.values(c).reduce((a, b) => a + (+b || 0), 0); return t ? Number(s.valor) * (+c[p] || 0) / t : 0; };
+  const totPessoa = p => lista.filter(s => s.ativo).reduce((a, s) => a + parte(s, p), 0);
+  let html = `<div class="aviso">As cotas dizem quantas partes cada pessoa paga (ex.: Spotify com Jaque 2, Gi 1, Deni 2, Mãe 1 = dividido em 6). Mude o número na tabela.</div>
+  <section class="bloco"><div class="rolar"><table><thead><tr><th>Ativo</th><th>Serviço</th><th class="num">Valor</th>${pessoas.map(p => `<th class="num">${esc(p)}</th>`).join('')}<th></th></tr></thead><tbody>
+  ${lista.map(s => `<tr class="${s.ativo ? '' : 'pago'}"><td><input type="checkbox" ${s.ativo ? 'checked' : ''} onchange="salvarStream(${s.id},{ativo:this.checked})"></td>
+    <td><input class="desc" value="${esc(s.nome)}" onchange="salvarStream(${s.id},{nome:this.value.trim()||'Serviço'})"></td>
+    <td class="num"><input class="valor" inputmode="decimal" value="${num(s.valor)}" onchange="const v=lerNum(this.value);v===null?desenhar():salvarStream(${s.id},{valor:v})"></td>
+    ${pessoas.map(p => `<td class="num"><input class="valor" style="width:44px" inputmode="numeric" value="${+(s.cotas || {})[p] || 0}" onchange="mudarCota(${s.id},'${esc(p)}',this.value)"><div class="mini">${num(parte(s, p))}</div></td>`).join('')}
+    <td><button class="x" onclick="excluirStream(${s.id})">×</button></td></tr>`).join('')}
+  <tr style="font-weight:600"><td></td><td>Total por pessoa</td><td class="num">${num(lista.filter(s => s.ativo).reduce((a, s) => a + Number(s.valor), 0))}</td>${pessoas.map(p => `<td class="num">${num(totPessoa(p))}</td>`).join('')}<td></td></tr>
+  </tbody></table></div><div class="add"><button onclick="novoStream()">+ serviço</button> <button onclick="novaPessoa()">+ pessoa</button></div></section>
+  <section class="bloco"><h2>Lançar no VISA</h2><div style="padding:12px" class="barra">
+    Parte de <select onchange="guardar('pessoaStream',this.value);desenhar()">${pessoas.map(p => `<option ${p === minha ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
+    = <b>${brl(totPessoa(minha))}</b> → ${selAno('E.ano=+this.value')} ${selPeriodo('E.periodo=+this.value')}
+    <button class="btn" onclick="lancarStream(${Math.round(totPessoa(minha) * 100) / 100})">Lançar / atualizar "Streamings"</button></div></section>`;
+  pintar(html);
+  window.__pessoas = pessoas; window.__streams = lista;
+}
+async function salvarStream(id, mud) { try { await run(sb.from('streamings').update(mud).eq('id', id).select()); desenhar(); } catch (e) { falha(e); } }
+async function mudarCota(id, pessoa, val) {
+  const s = window.__streams.find(x => x.id === id); const c = Object.assign({}, s.cotas || {});
+  c[pessoa] = Math.max(0, parseInt(val) || 0); salvarStream(id, { cotas: c });
+}
+async function excluirStream(id) { if (!confirm('Excluir este serviço?')) return; try { await run(sb.from('streamings').delete().eq('id', id)); desenhar(); } catch (e) { falha(e); } }
+async function novoStream() {
+  const nome = prompt('Nome do serviço:'); if (!nome || !nome.trim()) return;
+  const v = lerNum(prompt('Valor mensal (R$):', '0,00') || ''); if (v === null) return toast('Valor inválido');
+  const c = {}; (window.__pessoas || []).forEach(p => c[p] = 1);
+  try { await run(sb.from('streamings').insert({ nome: nome.trim(), valor: v, cotas: c, ordem: 99 }).select()); desenhar(); } catch (e) { falha(e); }
+}
+async function novaPessoa() {
+  const p = (prompt('Nome da pessoa:') || '').trim(); if (!p) return;
+  try { for (const s of window.__streams) { const c = Object.assign({}, s.cotas || {}); if (!(p in c)) { c[p] = 0; await run(sb.from('streamings').update({ cotas: c }).eq('id', s.id).select()); } } desenhar(); } catch (e) { falha(e); }
+}
+async function lancarStream(valor) {
+  try {
+    await garantirReal(E.ano, E.periodo);
+    const itens = (await carregarAno(E.ano)).filter(l => l.periodo === E.periodo && l.tipo === 'visa');
+    const ex = itens.find(l => l.descricao.toLowerCase().startsWith('streaming'));
+    if (ex) await run(sb.from('lancamentos').update({ valor }).eq('id', ex.id).select());
+    else await run(sb.from('lancamentos').insert({ ano: E.ano, periodo: E.periodo, tipo: 'visa', descricao: 'Streamings', valor, ordem: 0 }).select());
+    await carregarAno(E.ano, true);
+    toast(`Streamings ${ex ? 'atualizado' : 'lançado'} em ${PERIODOS[E.periodo]}/${E.ano}: ${brl(valor)}`);
+  } catch (e) { falha(e); }
+}
+
+// ---------------------------------------------------------------
+// Tela: Extrato
+// ---------------------------------------------------------------
+async function telaExtrato() {
+  const m = E.periodo <= 12 ? E.periodo : 12;
+  const ini = `${E.ano}-${String(m).padStart(2, '0')}-01`;
+  const fimD = new Date(E.ano, m, 0).getDate();
+  const fim = `${E.ano}-${String(m).padStart(2, '0')}-${fimD}`;
+  const linhas = await run(sb.from('extrato').select('*').gte('data', ini).lte('data', fim).order('data', { ascending: false }).order('id', { ascending: false }));
+  const todos = await carregarAno(E.ano);
+  const vinc = {}; todos.forEach(l => { if (l.extrato_id) (vinc[l.extrato_id] = vinc[l.extrato_id] || []).push(l); });
+  const ent = linhas.filter(x => x.valor > 0).reduce((a, x) => a + Number(x.valor), 0);
+  const sai = linhas.filter(x => x.valor < 0).reduce((a, x) => a + Number(x.valor), 0);
+  let html = `<div class="barra">
+    <label class="btn" style="cursor:pointer">Importar extrato Sicredi (.xlsx)<input type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="importarExtrato(this.files[0])"></label>
+    <span class="mini">Pode importar o mesmo arquivo de novo: o que já existe é ignorado.</span></div>
+    <div class="barra">${selAno('E.ano=+this.value;desenhar()')} <select onchange="E.periodo=+this.value;desenhar()">${PERIODOS.slice(1, 13).map((p, i) => `<option value="${i + 1}" ${i + 1 === m ? 'selected' : ''}>${p}</option>`).join('')}</select>
+    <button class="btn sec" onclick="conciliarAuto()">Vincular automaticamente</button></div>
+    <div class="cards"><div class="card"><div class="rot">Entradas</div><div class="val pos">${brl(ent)}</div></div><div class="card"><div class="rot">Saídas</div><div class="val neg">${brl(sai)}</div></div>
+    <div class="card"><div class="rot">Líquido do mês</div><div class="val ${ent + sai < 0 ? 'neg' : 'pos'}">${brl(ent + sai)}</div></div></div>
+    <section class="bloco"><div class="rolar"><table><thead><tr><th>Data</th><th>Descrição</th><th class="num">Valor</th><th class="num so-largo">Saldo</th><th>Conta</th></tr></thead><tbody>
+    ${linhas.map(x => `<tr><td>${x.data.slice(8, 10)}/${x.data.slice(5, 7)}</td><td>${esc(x.descricao)}</td>
+      <td class="num ${x.valor < 0 ? 'neg' : 'pos'}">${num(x.valor)}</td><td class="num so-largo ${x.saldo < 0 ? 'neg' : ''}">${x.saldo === null ? '' : num(x.saldo)}</td>
+      <td>${vinc[x.id] ? `<span class="chip" title="${esc(vinc[x.id].map(l => l.descricao).join(', '))}">${esc(vinc[x.id].length > 1 ? vinc[x.id].length + ' itens' : vinc[x.id][0].descricao)}</span> <button class="x" title="Desvincular" onclick="desvincular(${x.id})">×</button>`
+        : x.valor < 0 ? `<button class="btn sec peq" onclick="escolherVinculo(${x.id})">Vincular</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="vazio">Nenhum movimento neste mês. Importe o extrato.</td></tr>'}
+    </tbody></table></div></section>`;
+  pintar(html);
+  window.__extrato = linhas;
+}
+function chaveExtrato(x) { return [x.data, x.descricao, x.valor.toFixed(2), x.saldo === null ? '' : x.saldo.toFixed(2), x.identificador || '', x.cod_transacao ?? ''].join('|'); }
+function dataISO(v) {
+  if (v instanceof Date) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
+  if (typeof v === 'number') { const d = XLSX.SSF.parse_date_code(v); return `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`; }
+  const m = String(v).match(/(\d{2})\/(\d{2})\/(\d{4})/); if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  const n = String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return n ? n[0] : null;
+}
+async function importarExtrato(arq) {
+  if (!arq) return;
+  try {
+    const wb = XLSX.read(await arq.arrayBuffer(), { cellDates: true });
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true });
+    const ih = rows.findIndex(r => r && r.some(c => String(c).toLowerCase() === 'data') && r.some(c => String(c).toLowerCase().startsWith('descri')));
+    if (ih < 0) return toast('Não achei as colunas Data e Descrição no arquivo');
+    const cab = rows[ih].map(c => String(c ?? '').toLowerCase());
+    const col = n => cab.findIndex(c => c.startsWith(n));
+    const iD = col('data'), iDe = col('descri'), iC = col('codtrans'), iI = col('identif'), iT = col('tipo'), iV = col('valor'), iS = col('saldo');
+    const novos = [];
+    for (const r of rows.slice(ih + 1)) {
+      if (!r || r[iD] == null || r[iV] == null) continue;
+      const data = dataISO(r[iD]); const valor = typeof r[iV] === 'number' ? r[iV] : lerNum(r[iV]);
+      if (!data || valor === null) continue;
+      const x = { data, descricao: String(r[iDe] ?? '').trim(), cod_transacao: iC >= 0 && r[iC] != null ? parseInt(r[iC]) || null : null,
+        identificador: iI >= 0 && r[iI] != null ? String(r[iI]) : null, tipo: iT >= 0 ? (r[iT] ?? null) : null,
+        valor: Math.round(valor * 100) / 100, saldo: iS >= 0 && r[iS] != null && r[iS] !== '' ? Math.round((typeof r[iS] === 'number' ? r[iS] : lerNum(r[iS])) * 100) / 100 : null };
+      x.chave = chaveExtrato(x);
+      novos.push(x);
+    }
+    const unicos = [...new Map(novos.map(x => [x.chave, x])).values()];
+    let inseridos = 0;
+    for (let i = 0; i < unicos.length; i += 500) {
+      const r = await run(sb.from('extrato').upsert(unicos.slice(i, i + 500), { onConflict: 'chave', ignoreDuplicates: true }).select('id'));
+      inseridos += r.length;
+    }
+    toast(`${unicos.length} linhas lidas: ${inseridos} novas, ${unicos.length - inseridos} já estavam importadas`);
+    if (unicos.length) { const ult = unicos.map(x => x.data).sort().pop(); E.ano = +ult.slice(0, 4); E.periodo = +ult.slice(5, 7); }
+    desenhar();
+  } catch (e) { falha(e); }
+}
+function candidatos(x) {
+  // lançamentos não vinculados do mês do pagamento e do mês anterior
+  const m = +x.data.slice(5, 7), a = +x.data.slice(0, 4);
+  const pa = m === 1 ? 12 : m - 1, aa = m === 1 ? a - 1 : a;
+  const base = [].concat((cache[a] || []).filter(l => l.periodo === m), (cache[aa] || []).filter(l => l.periodo === pa));
+  const alvo = Math.abs(cents(x.valor));
+  const lista = base.filter(l => (l.tipo === 'despesa' || l.tipo === 'visa') && !l.extrato_id)
+    .map(l => ({ l, dif: Math.abs(cents(l.valor) - alvo) })).sort((p, q) => p.dif - q.dif);
+  // fatura do cartão: total da fatura do período
+  const faturas = [];
+  for (const [aa2, pp] of [[a, m], [aa, pa]]) {
+    const v = (cache[aa2] || []).filter(l => l.periodo === pp && l.tipo === 'visa');
+    if (v.length) faturas.push({ ano: aa2, periodo: pp, total: v.reduce((s, l) => s + Number(l.valor), 0), dif: Math.abs(cents(v.reduce((s, l) => s + Number(l.valor), 0)) - alvo) });
+  }
+  return { lista, faturas };
+}
+async function escolherVinculo(id) {
+  const x = window.__extrato.find(e => e.id === id);
+  const a = +x.data.slice(0, 4); await carregarAno(a); await carregarAno(a - 1);
+  const { lista, faturas } = candidatos(x);
+  const ehFatura = /fatura|cartao credito|cartão crédito/i.test(x.descricao);
+  window.__vinc = { x, lista, faturas };
+  let html = `<p><b>${esc(x.descricao)}</b><br>${x.data.split('-').reverse().join('/')} · ${brl(x.valor)}</p>`;
+  if (faturas.length) html += `<div class="mini" style="margin:6px 0">Fatura do cartão${ehFatura ? ' (parece ser este pagamento)' : ''}:</div>` +
+    faturas.map((f, i) => `<div class="opcao ${f.dif === 0 ? 'exato' : ''}" onclick="vincularFatura(${i})"><span>Fatura VISA ${ABREV[f.periodo]}/${f.ano} (marca todos os itens)</span><b>${brl(f.total)}</b></div>`).join('');
+  html += `<div class="mini" style="margin:10px 0 6px">Contas em aberto (mais parecidas primeiro):</div>` +
+    (lista.slice(0, 25).map((c, i) => `<div class="opcao ${c.dif === 0 ? 'exato' : ''}" onclick="vincularItem(${i})"><span>${esc(c.l.descricao)} <span class="mini">${ABREV[c.l.periodo]}/${c.l.ano}</span></span><b>${brl(c.l.valor)}</b></div>`).join('') || '<div class="vazio">Nenhuma conta em aberto</div>');
+  abrirDialogo('Vincular pagamento a uma conta', html);
+}
+async function vincularItem(i) { const { x, lista } = window.__vinc; const l = lista[i].l; await vincular(x.id, [l.id]); }
+async function vincularFatura(i) { const { x, faturas } = window.__vinc; const f = faturas[i]; await vincular(x.id, cache[f.ano].filter(l => l.periodo === f.periodo && l.tipo === 'visa').map(l => l.id)); }
+async function vincular(extratoId, ids) {
+  try { await run(sb.from('lancamentos').update({ extrato_id: extratoId, pago: true }).in('id', ids)); dlg.close(); Object.keys(cache).forEach(k => delete cache[k]); toast('Vinculado e marcado como pago'); desenhar(); } catch (e) { falha(e); }
+}
+async function desvincular(extratoId) {
+  if (!confirm('Desvincular? As contas continuam marcadas como pagas; desmarque na tela do mês se precisar.')) return;
+  try { await run(sb.from('lancamentos').update({ extrato_id: null }).eq('extrato_id', extratoId)); Object.keys(cache).forEach(k => delete cache[k]); desenhar(); } catch (e) { falha(e); }
+}
+async function conciliarAuto() {
+  const lst = (window.__extrato || []).filter(x => x.valor < 0);
+  if (!lst.length) return;
+  const a = E.ano; await carregarAno(a, true); await carregarAno(a - 1, true);
+  const usados = new Set(); let n = 0;
+  const jaVinc = new Set(); Object.values(cache).flat().forEach(l => l.extrato_id && jaVinc.add(l.extrato_id));
+  for (const x of lst) {
+    if (jaVinc.has(x.id)) continue;
+    const { lista } = candidatos(x);
+    const exatos = lista.filter(c => c.dif === 0 && !usados.has(c.l.id));
+    if (exatos.length === 1) {
+      usados.add(exatos[0].l.id);
+      await run(sb.from('lancamentos').update({ extrato_id: x.id, pago: true }).eq('id', exatos[0].l.id));
+      n++;
+    }
+  }
+  Object.keys(cache).forEach(k => delete cache[k]);
+  toast(n ? `${n} pagamento(s) vinculados (só valores idênticos e sem dúvida)` : 'Nenhum vínculo automático seguro neste mês');
+  desenhar();
+}
+
+// ---------------------------------------------------------------
+// Início
+// ---------------------------------------------------------------
+(async function () {
+  if (sb) {
+    const { data } = await sb.auth.getSession();
+    if (data && data.session) E.email = data.session.user.email;
+    sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_OUT') { E.email = ''; } });
+  }
+  desenhar();
+})();
+</script>
+</body>
+</html>
