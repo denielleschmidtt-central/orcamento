@@ -75,6 +75,9 @@ td.num,th.num{text-align:right;white-space:nowrap}
 tr:last-child td{border-bottom:0}
 tr.pago td{color:var(--suave)}
 tr.pago input.valor{color:var(--pago)}
+input.reaj,td input.valor.reaj{width:72px;text-align:right;border:1px solid var(--pauta);background:#fff;padding:2px 6px;border-radius:3px;color:var(--caneta);font-weight:500}
+input.reaj::placeholder{color:#8a97a5;font-weight:400}
+input.reaj:focus{outline:2px solid var(--caneta);outline-offset:-1px}
 td input.desc{width:100%;border:1px solid transparent;padding:2px 4px;border-radius:3px;background:transparent}
 td input.valor{width:100px;text-align:right;border:1px solid transparent;padding:2px 4px;border-radius:3px;background:transparent;color:var(--caneta);font-weight:500}
 td input:hover{border-color:var(--pauta)}td input:focus{border-color:var(--caneta);outline:0;background:#fff}
@@ -626,7 +629,7 @@ async function telaPrevisao() {
   }
   let html = `<div class="aviso">Cadastro das <b>contas fixas</b>. O app usa esta lista para prever sempre os <b>5 próximos anos</b>. Cada valor estimado vale para o mês e ano em "a partir de". A cada ano seguinte, ele sobe pelo reajuste da conta, ou pelo padrão quando o campo fica vazio.
     Meses já lançados usam os valores lançados; os outros usam a previsão.</div>
-  <div class="barra">Reajuste padrão: <input id="reajPad" inputmode="decimal" value="${num(REAJ)}" style="width:80px;text-align:right" onchange="salvarReajuste(this.value)"> % ao ano</div>
+  <div class="barra">Reajuste padrão: <input id="reajPad" class="reaj" inputmode="decimal" value="${num(REAJ)}" onkeydown="if(event.key==='Enter')this.blur()" onchange="salvarReajuste(this.value)"> % ao ano</div>
   <section class="bloco"><h2>Resumo dos próximos anos</h2><div class="rolar"><table><thead><tr><th>Ano</th><th class="num">Receitas</th><th class="num">Total a pagar</th><th class="num">Sobra no ano</th><th class="num so-largo">Sobra por mês</th><th class="num">Previdência</th></tr></thead><tbody>
   ${res.map(([a, r, pm]) => `<tr style="cursor:pointer" onclick="E.ano=${a};irPara('ano')"><td>${a}${pm ? ` <span class="chip">${pm === 12 ? 'previsto' : pm + ' meses previstos'}</span>` : ''}</td>
     <td class="num">${num(r.receita)}</td><td class="num">${num(r.total)}</td><td class="num ${r.sobra < 0 ? 'neg' : 'pos'}">${num(r.sobra)}</td>
@@ -643,7 +646,7 @@ async function telaPrevisao() {
         <td class="num"><input class="valor" inputmode="decimal" value="${num(c.valor)}" onchange="const v=lerNum(this.value);v===null?desenhar():salvarPrev(${c.id},{valor:v})"></td>
         <td><select onchange="salvarPrev(${c.id},{mes_base:+this.value})">${ABREV.slice(1, 13).map((m, i) => `<option value="${i + 1}" ${i + 1 === c.mes_base ? 'selected' : ''}>${m}</option>`).join('')}</select>
             <select onchange="salvarPrev(${c.id},{ano_base:+this.value})">${ANOS.map(a => `<option ${a === c.ano_base ? 'selected' : ''}>${a}</option>`).join('')}</select></td>
-        <td class="num"><input class="valor" style="width:64px" inputmode="decimal" placeholder="${num(REAJ)}" value="${c.reajuste_pct === null || c.reajuste_pct === undefined ? '' : num(c.reajuste_pct)}" onchange="mudarReajConta(${c.id},this.value)"></td>
+        <td class="num"><input class="valor reaj" inputmode="decimal" title="Vazio = reajuste padrão (${num(REAJ)}%)" placeholder="padrão" value="${c.reajuste_pct === null || c.reajuste_pct === undefined ? '' : num(c.reajuste_pct)}" onkeydown="if(event.key==='Enter')this.blur()" onchange="mudarReajConta(${c.id},this.value)"></td>
         <td>${selQuando(c)}</td>
         ${tipo === 'despesa' || tipo === 'visa' ? `<td><select onchange="salvarPrev(${c.id},{rateio_muri:+this.value})"><option value="0" ${rat === 0 ? 'selected' : ''}>—</option><option value="0.5" ${rat === 0.5 ? 'selected' : ''}>½</option><option value="1" ${rat === 1 ? 'selected' : ''}>Muri</option></select></td>` : ''}
         <td class="so-largo mini"><input class="valor" style="width:44px" inputmode="numeric" placeholder="nº" value="${c.parcela_ref ?? ''}" title="Nº da parcela no mês de início" onchange="mudarParcela(${c.id},'parcela_ref',this.value)">/<input class="valor" style="width:44px" inputmode="numeric" placeholder="total" value="${c.parcela_total ?? ''}" onchange="mudarParcela(${c.id},'parcela_total',this.value)"></td>
@@ -655,12 +658,18 @@ async function telaPrevisao() {
   html += `<p class="mini">Parcelas: informe o nº da parcela no mês de início e o total (ex.: Argo 43/60 a partir de jan/2027). A conta some sozinha depois da última parcela. Para parcelas, deixe o reajuste em 0.</p>`;
   pintar(html);
 }
-async function salvarPrev(id, mud) { try { await run(sb.from('contas_previstas').update(mud).eq('id', id).select()); await carregarModelo(true); desenhar(); } catch (e) { falha(e); } }
+async function salvarPrev(id, mud) { try { const r = await run(sb.from('contas_previstas').update(mud).eq('id', id).select()); if (!r || !r.length) throw new Error('não foi salvo (sem permissão?)'); await carregarModelo(true); desenhar(); return true; } catch (e) { falha(e); desenhar(); return false; } }
 function mudarQuando(id, v) { const ps = v === 'todos' ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : v.startsWith('outro:') ? v.slice(6).split(',').map(Number) : [+v]; salvarPrev(id, { periodos: ps }); }
-function mudarReajConta(id, v) { if (!String(v).trim()) return salvarPrev(id, { reajuste_pct: null }); const n = lerNum(v); if (n === null) return desenhar(); salvarPrev(id, { reajuste_pct: n }); }
+async function mudarReajConta(id, v) {
+  const c = MODELO.find(x => x.id === id), t = String(v).replace('%', '').trim();
+  const n = t ? lerNum(t) : null;
+  if (t && (n === null || n < -50 || n > 100)) { toast('Reajuste inválido'); return desenhar(); }
+  if (!await salvarPrev(id, { reajuste_pct: n })) return;
+  toast(n === null ? `${c.descricao}: usa o reajuste padrão (${num(REAJ)}%)` : `${c.descricao}: reajuste de ${num(n)}% ao ano`);
+}
 function mudarParcela(id, campo, v) { const n = String(v).trim() ? parseInt(v) : null; if (String(v).trim() && (isNaN(n) || n < 1)) return desenhar(); salvarPrev(id, { [campo]: n }); }
 async function salvarReajuste(v) {
-  const n = lerNum(v); if (n === null || n < -50 || n > 100) { toast('Reajuste inválido'); return desenhar(); }
+  const n = lerNum(String(v).replace('%', '')); if (n === null || n < -50 || n > 100) { toast('Reajuste inválido'); return desenhar(); }
   try { await run(sb.from('configuracoes').upsert({ chave: 'reajuste_padrao', valor: n }, { onConflict: 'chave' }).select()); await carregarModelo(true); toast(`Reajuste padrão: ${num(n)}% ao ano`); desenhar(); } catch (e) { falha(e); }
 }
 async function excluirPrev(id) { const c = MODELO.find(x => x.id === id); if (!confirm(`Excluir a conta prevista "${c.descricao}"? Meses já lançados não mudam.`)) return; try { await run(sb.from('contas_previstas').delete().eq('id', id)); await carregarModelo(true); desenhar(); } catch (e) { falha(e); } }
