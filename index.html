@@ -189,9 +189,9 @@ const ORDEM = [1, 13, 2, 3, 4, 5, 6, 14, 7, 8, 9, 10, 11, 12, 15];
 const ABREV = ['', 'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez', 'Férias', '13º 1ª', '13º 2ª'];
 const SECOES = [
   { tipo: 'receita', titulo: 'Receitas', ajuda: 'Salário, vale e outras entradas' },
-  { tipo: 'despesa', titulo: 'Contas do mês', ajuda: 'Coluna Muri: ½ = ele paga metade; Muri = ele paga tudo' },
+  { tipo: 'despesa', titulo: 'Contas do mês', ajuda: '' },
   { tipo: 'visa', titulo: 'Fatura VISA', ajuda: 'Compras e parcelas que vêm no cartão' },
-  { tipo: 'acerto_muri', titulo: 'Previsão do Muri', ajuda: 'Quanto vocês esperam que ele coloque além dos rateios; o que chegou de fato aparece em Acerto Muri' },
+  { tipo: 'acerto_muri', titulo: 'Muri', ajuda: 'O total que ele te passa no mês. Quando souber o valor certo, é só trocar.' },
 ];
 const RESERVAS = ['previd', 'emerg', 'poupan'];
 const brl = v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -411,10 +411,10 @@ async function telaMes() {
   for (const s of SECOES) {
     const lado = (s.tipo === 'receita' || s.tipo === 'despesa') ? 'esq' : 'dir';
     const lista = itens.filter(l => l.tipo === s.tipo);
-    if (s.tipo === 'acerto_muri' && !lista.length) { col[lado] += `<div class="mini" style="margin:-4px 0 14px"><a href="#" onclick="adicionar('acerto_muri');return false">+ lançar uma previsão de quanto o Muri vai colocar</a></div>`; continue; }
+    if (s.tipo === 'acerto_muri' && !lista.length) { col[lado] += `<div class="mini" style="margin:-4px 0 14px"><a href="#" onclick="adicionar('acerto_muri');return false">+ lançar o total que o Muri vai te passar</a></div>`; continue; }
     const soma = lista.reduce((a, l) => a + (Number(l.valor) || 0), 0);
-    const temMuri = s.tipo === 'despesa' || s.tipo === 'visa';
-    const temPago = temMuri;
+    const temPago = s.tipo === 'despesa' || s.tipo === 'visa';
+    const temMuri = temPago && lista.some(l => Number(l.rateio_muri) > 0);
     col[lado] += `<section class="bloco"><h2>${s.titulo} <span class="mini">${s.ajuda}</span><span class="soma">${brl(soma)}</span></h2>
       ${s.tipo === 'visa' && lista.length ? `<div style="padding:6px 12px;border-bottom:1px solid var(--linha)"><button class="btn sec peq" onclick="pagarTodos('visa')">Marcar fatura inteira como paga</button></div>` : ''}
       <table><thead><tr>${temPago ? '<th style="width:34px">Pago</th>' : ''}<th>Descrição</th><th class="num">Valor</th>${temMuri ? '<th>Muri</th>' : ''}<th style="width:30px"></th></tr></thead><tbody>
@@ -576,7 +576,7 @@ async function telaAno() {
     ${linhaSoma('Total contas', r => r.despesa)}
     ${grupo('visa', 'Fatura VISA', visaAberta, "guardar('visaAberta'," + (!visaAberta) + ");desenhar()")}
     ${linhaSoma('Total VISA', r => r.visa)}
-    ${grupos.acerto_muri.size ? grupo('acerto_muri', 'Previsão do Muri', true) : ''}
+    ${grupos.acerto_muri.size ? grupo('acerto_muri', 'Muri', true) : ''}
     ${linhaSoma('Parte do Muri', r => r.muri)}
     ${linhaSoma('Reservas feitas', r => r.reservaPaga)}
     ${linhaSoma('Reservas previstas', r => r.reservaPrev)}
@@ -635,7 +635,7 @@ async function novaLinhaAno(tipo) {
 // ---------------------------------------------------------------
 // Tela: Previsão 5 anos
 // ---------------------------------------------------------------
-const TIPOS_PREV = [['receita', 'Receitas fixas'], ['acerto_muri', 'Previsão do Muri'], ['despesa', 'Contas fixas'], ['visa', 'Fixas no VISA']];
+const TIPOS_PREV = [['receita', 'Receitas fixas'], ['acerto_muri', 'Muri'], ['despesa', 'Contas fixas'], ['visa', 'Fixas no VISA']];
 function quandoTexto(ps) {
   const a = (ps || []).slice().sort((x, y) => x - y).join(',');
   if (a === '1,2,3,4,5,6,7,8,9,10,11,12') return 'todos';
@@ -678,7 +678,7 @@ async function telaPrevisao() {
   };
   for (const [tipo, titulo] of TIPOS_PREV) {
     const lista = MODELO.filter(c => c.tipo === tipo && !c.parcela_total);
-    const comMuri = tipo === 'despesa' || tipo === 'visa';
+    const comMuri = (tipo === 'despesa' || tipo === 'visa') && lista.some(c => Number(c.rateio_muri) > 0);
     html += `<section class="bloco"><h2>${titulo} <span class="soma mini">valor em ${ANO_LIMITE}</span></h2><div class="rolar"><table><thead><tr>
       <th style="width:34px">Ativa</th><th>Descrição</th><th class="num">Valor estimado</th><th>A partir de</th><th class="num">Reajuste %</th><th>Quando</th>${comMuri ? '<th>Muri</th>' : ''}<th>Termina em</th><th class="num so-largo">Em ${ANO_LIMITE}</th><th></th></tr></thead><tbody>
       ${lista.map(c => `<tr class="${c.ativo ? '' : 'pago'}"><td><input type="checkbox" ${c.ativo ? 'checked' : ''} onchange="salvarPrev(${c.id},{ativo:this.checked})"></td>
@@ -701,10 +701,11 @@ async function telaPrevisao() {
     const faltam = Math.min(c.parcela_total, Math.max(0, c.parcela_total - Math.max(nAgora, 1) + 1));
     return { c, fim, nAgora, faltam };
   }).sort((x, y) => x.fim - y.fim);
+  const parcMuri = parc.some(x => Number(x.c.rateio_muri) > 0);
   const totMes = parc.filter(x => x.c.ativo && x.faltam > 0).reduce((a, x) => a + Number(x.c.valor), 0);
   const totRest = parc.filter(x => x.c.ativo).reduce((a, x) => a + Number(x.c.valor) * x.faltam, 0);
   html += `<section class="bloco"><h2>Parcelamentos <span class="mini">compras e financiamentos com número de parcelas; somem sozinhos depois da última</span><span class="soma">${brl(totMes)}/mês</span></h2><div class="rolar"><table><thead><tr>
-    <th style="width:34px">Ativa</th><th>Descrição</th><th>Onde</th><th class="num">Parcela</th><th>Parcela nº / total</th><th>No mês de</th><th>Agora</th><th>Última</th><th class="num">Falta pagar</th><th>Muri</th><th></th></tr></thead><tbody>
+    <th style="width:34px">Ativa</th><th>Descrição</th><th>Onde</th><th class="num">Parcela</th><th>Parcela nº / total</th><th>No mês de</th><th>Agora</th><th>Última</th><th class="num">Falta pagar</th>${parcMuri ? '<th>Muri</th>' : ''}<th></th></tr></thead><tbody>
     ${parc.map(({ c, fim, nAgora, faltam }) => `<tr class="${c.ativo && faltam ? '' : 'pago'}"><td><input type="checkbox" ${c.ativo ? 'checked' : ''} onchange="salvarPrev(${c.id},{ativo:this.checked})"></td>
       <td><input class="desc" value="${esc(c.descricao)}" onchange="this.value.trim()?salvarPrev(${c.id},{descricao:this.value.trim()}):desenhar()"></td>
       <td><select onchange="salvarPrev(${c.id},{tipo:this.value})"><option value="despesa" ${c.tipo === 'despesa' ? 'selected' : ''}>Contas</option><option value="visa" ${c.tipo === 'visa' ? 'selected' : ''}>VISA</option></select></td>
@@ -714,9 +715,9 @@ async function telaPrevisao() {
       <td class="mini">${faltam === 0 ? 'terminou' : nAgora < 1 ? 'ainda não começou' : `${nAgora}/${c.parcela_total}`}</td>
       <td class="mini">${ABREV[fim % 12 + 1]}/${Math.floor(fim / 12)}</td>
       <td class="num">${faltam ? `${brl(Number(c.valor) * faltam)} <span class="mini">(${faltam}x)</span>` : '—'}</td>
-      <td>${selMuri(c)}</td>
+      ${parcMuri ? `<td>${selMuri(c)}</td>` : ''}
       <td><button class="x" title="Excluir" onclick="excluirPrev(${c.id})">×</button></td></tr>`).join('') || `<tr><td colspan="11" class="vazio">Nenhum parcelamento</td></tr>`}
-    </tbody>${parc.length ? `<tfoot><tr><td colspan="8" class="mini" style="text-align:right">Total que falta pagar</td><td class="num"><b>${brl(totRest)}</b></td><td colspan="2"></td></tr></tfoot>` : ''}</table></div>
+    </tbody>${parc.length ? `<tfoot><tr><td colspan="8" class="mini" style="text-align:right">Total que falta pagar</td><td class="num"><b>${brl(totRest)}</b></td><td colspan="${parcMuri ? 2 : 1}"></td></tr></tfoot>` : ''}</table></div>
     <div class="add"><button onclick="abrirParcelada('despesa')">+ compra parcelada</button></div></section>`;
   // compras parceladas que já estão lançadas nos meses (vindas da planilha ou da fatura), daqui para frente
   const nomesModelo = new Set(MODELO.filter(c => c.parcela_total).map(c => c.tipo + '|' + c.descricao.trim().toLowerCase()));
@@ -775,9 +776,9 @@ function abrirParcelada(tipo) {
       <label>Nº de parcelas<input name="total" required inputmode="numeric" placeholder="ex.: 10"></label>
       <label>Primeira parcela em<span class="dupla"><select name="mes">${opMes}</select><select name="ano">${opAno}</select></span></label>
     </div>
-    <div class="linha2">
+    <div>
       <label>Paga no<select name="tipo"><option value="despesa" ${tipo === 'despesa' ? 'selected' : ''}>Contas (débito, boleto)</option><option value="visa" ${tipo === 'visa' ? 'selected' : ''}>Cartão VISA</option></select></label>
-      <label>Muri<select name="rateio"><option value="0">não entra</option><option value="0.5">divide ½</option><option value="1">é do Muri</option></select></label>
+
     </div>
     <details><summary>Já começou a pagar antes?</summary>
       <label>Nº da parcela que cai no mês escolhido acima<input name="ref" inputmode="numeric" value="1"></label>
@@ -793,7 +794,7 @@ function lerParcelada() {
   const total = parseInt(g('total')), ref = parseInt(g('ref') || '1'), v = lerNum(g('valor'));
   if (!(total >= 1 && total <= 120) || !(ref >= 1 && ref <= total) || v === null || v <= 0) return { f, erro: true };
   const parcela = g('base') === 'total' ? Math.round(v / total * 100) / 100 : v;
-  return { f, desc: g('desc').trim(), parcela, total, ref, mes: +g('mes'), ano: +g('ano'), tipo: g('tipo'), rateio: +g('rateio') };
+  return { f, desc: g('desc').trim(), parcela, total, ref, mes: +g('mes'), ano: +g('ano'), tipo: g('tipo'), rateio: 0 };
 }
 function mesMais(ano, mes, k) { const t = ano * 12 + (mes - 1) + k; return [Math.floor(t / 12), t % 12 + 1]; }
 function resumoParcelada() {
@@ -851,7 +852,7 @@ async function telaMuri() {
   let html = `<div class="barra">${selAno('E.ano=+this.value;desenhar()')}
     <span class="mini">Transferências do Muri no extrato contêm:</span>
     <input value="${esc(filtro)}" style="width:130px" onchange="guardar('filtroMuri',this.value.trim());desenhar()"></div>
-    <div class="aviso">A parte prevista do Muri é calculada pelas contas marcadas com <b>½</b> ou <b>Muri</b> na tela do mês, mais a previsão lançada. Como o valor dele varia, o que vale é o <b>recebido</b>, que vem do extrato importado.</div>`;
+    <div class="aviso">A partir de 2027, a parte do Muri é o <b>total</b> que você lança no bloco <b>Muri</b> de cada mês. Até 2026 ela vinha das contas divididas (½). O <b>recebido</b> vem do extrato importado.</div>`;
   let totP = 0, totR = 0, corpo = '';
   for (const p of ORDEM) {
     const it = todos.filter(l => l.periodo === p);
