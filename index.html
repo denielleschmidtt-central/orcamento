@@ -34,6 +34,28 @@ main{max-width:1000px;margin:0 auto;padding:16px}
 .card .val{font-size:19px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
 .card.destaque{border-color:var(--cor);background:var(--cor2)}
 .neg{color:var(--vermelho)}.pos{color:var(--verde)}
+main.largo{max-width:none;padding:10px 12px}
+.grade{overflow:auto;max-height:calc(100vh - 150px);background:#fff;border:1px solid var(--linha);border-radius:8px}
+.grade table{border-collapse:separate;border-spacing:0;font-size:12px;width:max-content;min-width:100%}
+.grade th,.grade td{padding:1px 6px;border-bottom:1px solid #eef1ef;border-right:1px solid #f2f4f3;white-space:nowrap;line-height:1.35}
+.grade thead th{position:sticky;top:0;background:var(--cor);color:#fff;z-index:2;cursor:pointer;font-weight:600;font-size:12px}
+.grade thead th.prev{background:#5b7d73;font-style:italic}
+.grade .col1{position:sticky;left:0;background:#fff;z-index:1;max-width:170px;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.grade thead .col1{background:var(--cor);z-index:3}
+.grade td.cel{cursor:pointer;min-width:62px}
+.grade td.cel:hover{background:#eef4f1}
+.grade td.prev{color:#7d8781;font-style:italic}
+.grade td.pg{background:#eaf6ee}
+.grade td.tot{font-weight:600;background:#fafbfa}
+.grade tr.grp td{background:#f0f3f1;font-weight:600;font-size:12px;color:var(--cor)}
+.grade tr.grp td a{color:var(--cor);text-decoration:none}
+.grade tr.soma td{background:#f7f8f7;font-weight:600}
+.grade tr.soma .col1{background:#f7f8f7}
+.grade tr.forte td{background:var(--cor2);font-size:12.5px}
+.grade tr.forte .col1{background:var(--cor2)}
+.grade td.add-l a{font-size:11px;color:var(--suave)}
+.grade input.ed{width:70px;font-size:12px;text-align:right;padding:1px 3px;border:1px solid var(--cor);border-radius:4px}
+.leg{padding:0 6px;border-radius:4px;font-size:11px}.leg.pg{background:#eaf6ee}.leg.prev{font-style:italic;color:#7d8781;border:1px solid var(--linha)}
 section.bloco{background:#fff;border:1px solid var(--linha);border-radius:var(--r);margin-bottom:14px;overflow:hidden}
 section.bloco h2{font-size:15px;margin:0;padding:10px 12px;border-bottom:1px solid var(--linha);display:flex;align-items:center;gap:8px}
 section.bloco h2 .soma{margin-left:auto;font-variant-numeric:tabular-nums}
@@ -175,7 +197,7 @@ const E = {
 const HOJE_ANO = hoje.getFullYear(), HOJE_MES = hoje.getMonth() + 1;
 const ANO_LIMITE = HOJE_ANO + 5; // sempre 5 anos à frente
 const ANOS = []; for (let a = 2024; a <= ANO_LIMITE; a++) ANOS.push(a);
-const TELAS = [['mes', 'Mês'], ['ano', 'Ano'], ['prev', 'Previsão 5 anos'], ['muri', 'Acerto Muri'], ['stream', 'Streamings'], ['extrato', 'Extrato']];
+const TELAS = [['mes', 'Mês'], ['ano', 'Ano'], ['prev', 'Contas fixas'], ['muri', 'Acerto Muri'], ['stream', 'Streamings'], ['extrato', 'Extrato']];
 
 // ---------------------------------------------------------------
 // Previsão: contas previstas + reajuste anual
@@ -234,7 +256,7 @@ function irPara(tela) { E.tela = tela; guardar('tela', tela); desenhar(); }
 function moldura(conteudo) {
   return `<header><h1>Orçamento</h1><span class="quem so-largo">${esc(E.email)}</span><button onclick="sair()">Sair</button></header>
   <nav>${TELAS.map(([k, n]) => `<button class="${E.tela === k ? 'ativo' : ''}" onclick="irPara('${k}')">${n}</button>`).join('')}</nav>
-  <main id="tela">${conteudo}</main>`;
+  <main id="tela" class="${E.tela === 'ano' ? 'largo' : ''}">${conteudo}</main>`;
 }
 
 function selAno(onchange) { return `<select onchange="${onchange}">${ANOS.map(a => `<option ${a === E.ano ? 'selected' : ''}>${a}</option>`).join('')}</select>`; }
@@ -293,7 +315,7 @@ async function telaMes() {
     html += `<div class="aviso"><b>Previsão automática</b> de ${PERIODOS[E.periodo]}/${E.ano}, feita a partir das contas previstas com reajuste anual (padrão ${num(REAJ)}%).
       <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn" onclick="lancarPrevisao(E.ano,E.periodo)">Lançar este mês</button>
-      <button class="btn sec" onclick="irPara('prev')">Editar contas previstas</button></div>
+      <button class="btn sec" onclick="irPara('prev')">Editar contas fixas</button></div>
       <div class="mini" style="margin-top:6px">Ao lançar, o mês vira lançamentos normais: dá para mudar valores, incluir contas e marcar como pago. Contas novas adicionadas aqui também lançam o mês.</div></div>`;
   } else if (!itens.length) {
     html += `<div class="aviso">Nada lançado em <b>${PERIODOS[E.periodo]} de ${E.ano}</b>.
@@ -408,38 +430,117 @@ async function copiarAnterior() {
 // ---------------------------------------------------------------
 async function telaAno() {
   const todos = await carregarAno(E.ano); await carregarModelo();
-  const linhas = [], todosItens = [];
+  // períodos: meses sempre; férias/13º só se tiverem algo
+  const per = [], porPer = {};
   for (let p = 1; p <= 15; p++) {
-    const { itens: it, previsto } = itensPeriodo(todos, E.ano, p);
-    if (!it.length && p > 12) continue;
-    todosItens.push(...it);
-    linhas.push([p, resumo(it), it.length, previsto]);
+    const x = itensPeriodo(todos, E.ano, p);
+    if (p > 12 && !x.itens.length) continue;
+    per.push(p); porPer[p] = x;
   }
-  const tot = resumo(todosItens);
-  let html = `<div class="barra">${selAno('E.ano=+this.value;desenhar()')}<span class="mini">Clique num período para abrir.</span></div>
-  <div class="cards">
-    <div class="card"><div class="rot">Receitas do ano</div><div class="val">${brl(tot.receita)}</div></div>
-    <div class="card"><div class="rot">Total a pagar no ano</div><div class="val">${brl(tot.total)}</div></div>
-    <div class="card destaque"><div class="rot">Sobra do ano</div><div class="val ${tot.sobra < 0 ? 'neg' : 'pos'}">${brl(tot.sobra)}</div></div>
-    <div class="card"><div class="rot">Previdência feita / prevista</div><div class="val ${tot.previdPaga < tot.previdPrev ? 'neg' : ''}">${brl(tot.previdPaga)}</div><div class="mini">de ${brl(tot.previdPrev)}</div></div>
-  </div>
-  <section class="bloco"><div class="rolar"><table><thead><tr><th>Período</th><th class="num">Receitas</th><th class="num">Contas</th><th class="num so-largo">VISA</th><th class="num so-largo">Muri</th><th class="num">Sobra</th><th class="so-largo">Pagas</th><th class="num">Reservas feitas</th></tr></thead><tbody>
-  ${linhas.map(([p, r, n, prev]) => `<tr style="cursor:pointer${prev ? ';font-style:italic' : ''}" onclick="E.periodo=${p};irPara('mes')">
-     <td>${ABREV[p]}${n ? '' : ' <span class="mini">vazio</span>'}${prev ? ' <span class="chip">previsto</span>' : ''}</td><td class="num">${num(r.receita)}</td><td class="num">${num(r.despesa)}</td>
-     <td class="num so-largo">${num(r.visa)}</td><td class="num so-largo">${num(r.muri)}</td>
-     <td class="num ${r.sobra < 0 ? 'neg' : 'pos'}">${num(r.sobra)}</td>
-     <td class="so-largo">${r.qtd ? `<div class="barrinha" title="${r.pagos} de ${r.qtd}"><span style="width:${Math.round(100 * r.pagos / r.qtd)}%"></span></div>` : ''}</td>
-     <td class="num ${r.reservaPaga < r.reservaPrev ? 'neg' : ''}">${r.reservaPrev ? `${num(r.reservaPaga)} <span class="mini">/ ${num(r.reservaPrev)}</span>` : '—'}</td></tr>`).join('')}
-  <tr style="font-weight:600"><td>Total</td><td class="num">${num(tot.receita)}</td><td class="num">${num(tot.despesa)}</td><td class="num so-largo">${num(tot.visa)}</td><td class="num so-largo">${num(tot.muri)}</td><td class="num ${tot.sobra < 0 ? 'neg' : 'pos'}">${num(tot.sobra)}</td><td class="so-largo"></td><td class="num">${num(tot.reservaPaga)} <span class="mini">/ ${num(tot.reservaPrev)}</span></td></tr>
-  </tbody></table></div></section>
-  <p class="mini">Meses em itálico são previsão automática (tela Previsão 5 anos). Reservas = linhas de contas que começam com Previdência, Emergência ou Poupança. "Feitas" = marcadas como pagas.</p>`;
+  // linhas: uma por conta (tipo + nome sem o nº da parcela), na ordem em que aparecem
+  const chaveDe = l => l.tipo + '|' + l.descricao.replace(/\s*\d+\s*\/\s*\d+/, '').trim().toLowerCase();
+  const nomeDe = l => l.descricao.replace(/\s*\d+\s*\/\s*\d+/, '').trim();
+  const grupos = { receita: new Map(), despesa: new Map(), visa: new Map(), acerto_muri: new Map() };
+  for (const p of per) {
+    for (const l of porPer[p].itens.slice().sort((a, b) => a.ordem - b.ordem)) {
+      const g = grupos[l.tipo]; const k = chaveDe(l);
+      if (!g.has(k)) g.set(k, { nome: nomeDe(l), tipo: l.tipo, k, cel: {} });
+      const c = g.get(k).cel[p] = g.get(k).cel[p] || { v: 0, itens: [] };
+      c.v += Number(l.valor) || 0; c.itens.push(l);
+    }
+  }
+  window.__grade = { grupos, porPer };
+  const rs = {}; per.forEach(p => rs[p] = resumo(porPer[p].itens));
+  const tot = resumo(per.flatMap(p => porPer[p].itens));
+  const v = n => n ? num(n) : '';
+  const cab = `<tr><th class="col1">${E.ano}</th>${per.map(p => `<th class="num ${porPer[p].previsto ? 'prev' : ''}" onclick="E.periodo=${p};irPara('mes')" title="Abrir ${PERIODOS[p]}">${ABREV[p]}</th>`).join('')}<th class="num">Total</th></tr>`;
+  const linhaConta = r => {
+    const total = per.reduce((a, p) => a + (r.cel[p] ? r.cel[p].v : 0), 0);
+    return `<tr>${'<td class="col1" title="' + esc(r.nome) + '">' + esc(r.nome) + '</td>'}${per.map(p => {
+      const c = r.cel[p]; const prev = porPer[p].previsto;
+      const pago = c && !prev && c.itens.every(l => l.pago) && (r.tipo === 'despesa' || r.tipo === 'visa');
+      const tit = c ? c.itens.map(l => l.descricao + ': ' + num(l.valor) + (l.pago ? ' (pago)' : '')).join('\n') : 'Clique para lançar';
+      return `<td class="num cel ${prev ? 'prev' : ''} ${pago ? 'pg' : ''}" title="${esc(tit)}" onclick="editarCelula(this,'${r.tipo}','${esc(r.k).replace(/'/g, "\\'")}',${p})">${c ? v(c.v) : ''}</td>`;
+    }).join('')}<td class="num tot">${v(total)}</td></tr>`;
+  };
+  const linhaSoma = (rot, f, cls = '') => `<tr class="soma ${cls}"><td class="col1">${rot}</td>${per.map(p => { const x = f(rs[p]); return `<td class="num ${x < 0 && cls.includes('sobra') ? 'neg' : ''}">${v(x)}</td>`; }).join('')}<td class="num">${v(f(tot))}</td></tr>`;
+  const grupo = (tipo, titulo, aberto, toggle) => {
+    const lst = [...grupos[tipo].values()];
+    let h = `<tr class="grp"><td class="col1" colspan="${per.length + 2}">${toggle ? `<a href="#" onclick="${toggle};return false">${aberto ? '▾' : '▸'} ${titulo}</a> <span class="mini">(${lst.length})</span>` : titulo}</td></tr>`;
+    if (aberto) h += lst.map(linhaConta).join('') + `<tr><td class="col1 add-l" colspan="${per.length + 2}"><a href="#" onclick="novaLinhaAno('${tipo}');return false">+ conta</a></td></tr>`;
+    return h;
+  };
+  const visaAberta = ler('visaAberta', false);
+  let html = `<div class="barra">${selAno('E.ano=+this.value;desenhar()')}
+    <span class="mini">Clique num valor para mudar · clique no mês para abrir · <span class="leg pg">pago</span> <span class="leg prev">previsão</span></span></div>
+  <div class="grade"><table>
+    <thead>${cab}</thead><tbody>
+    ${grupo('receita', 'Receitas', true)}
+    ${linhaSoma('Total receitas', r => r.receita)}
+    ${grupo('despesa', 'Contas', true)}
+    ${linhaSoma('Total contas', r => r.despesa)}
+    ${grupo('visa', 'Fatura VISA', visaAberta, "guardar('visaAberta'," + (!visaAberta) + ");desenhar()")}
+    ${linhaSoma('Total VISA', r => r.visa)}
+    ${grupos.acerto_muri.size ? grupo('acerto_muri', 'Previsão do Muri', true) : ''}
+    ${linhaSoma('Parte do Muri', r => r.muri)}
+    ${linhaSoma('Total a pagar', r => r.total, 'forte')}
+    ${linhaSoma('Sobra', r => r.sobra, 'forte sobra')}
+    ${linhaSoma('Reservas feitas', r => r.reservaPaga)}
+    ${linhaSoma('Reservas previstas', r => r.reservaPrev)}
+    </tbody></table></div>
+  <p class="mini">Valores somam as contas de mesmo nome no mês (parcelas como "Argo 43/60" ficam na linha Argo). Colunas em itálico são previsão automática, feita a partir da aba Contas fixas: mudar um valor ali lança o mês.</p>`;
   pintar(html);
+}
+// edição direto na grade
+function editarCelula(td, tipo, k, p) {
+  if (td.querySelector('input')) return;
+  const g = window.__grade; const r = g.grupos[tipo].get(k); const c = r && r.cel[p];
+  if (c && c.itens.length > 1) { toast('Há mais de uma conta com esse nome no mês: abrindo o mês'); E.periodo = p; return irPara('mes'); }
+  const atual = c ? c.v : 0;
+  td.innerHTML = `<input class="ed" inputmode="decimal" value="${atual ? num(atual) : ''}">`;
+  const inp = td.firstChild; inp.focus(); inp.select();
+  let feito = false;
+  const salvarCel = async () => {
+    if (feito) return; feito = true;
+    const txt = inp.value.trim();
+    const val = txt === '' ? 0 : lerNum(txt);
+    if (val === null) { toast('Valor inválido'); return desenhar(); }
+    if (cents(val) === cents(atual)) return desenhar();
+    try {
+      await garantirReal(E.ano, p);
+      const itens = (cache[E.ano] || []).filter(l => l.periodo === p && l.tipo === tipo && (l.tipo + '|' + l.descricao.replace(/\s*\d+\s*\/\s*\d+/, '').trim().toLowerCase()) === k);
+      if (itens.length === 1) {
+        if (val === 0 && confirm(`Excluir "${itens[0].descricao}" de ${PERIODOS[p]}?`)) await run(sb.from('lancamentos').delete().eq('id', itens[0].id));
+        else if (val !== 0) await run(sb.from('lancamentos').update({ valor: val }).eq('id', itens[0].id).select());
+      } else if (itens.length === 0 && val !== 0) {
+        const ordem = (cache[E.ano] || []).filter(l => l.periodo === p && l.tipo === tipo).reduce((m, l) => Math.max(m, l.ordem), 0) + 1;
+        await run(sb.from('lancamentos').insert({ ano: E.ano, periodo: p, tipo, descricao: r.nome, valor: val, ordem }).select());
+      } else if (itens.length > 1) { toast('Há mais de uma conta com esse nome no mês'); }
+      await carregarAno(E.ano, true);
+    } catch (e) { falha(e); }
+    desenhar();
+  };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { feito = true; desenhar(); } });
+  inp.addEventListener('blur', salvarCel);
+}
+async function novaLinhaAno(tipo) {
+  const nome = (prompt('Nome da conta:') || '').trim(); if (!nome) return;
+  const v = lerNum(prompt(`Valor por mês em ${E.ano} (R$):`, '0,00') || '');
+  if (v === null) return toast('Valor inválido');
+  const ate = confirm('Lançar em todos os meses do ano?\nOK = todos os meses · Cancelar = só no mês atual');
+  const meses = ate ? [1,2,3,4,5,6,7,8,9,10,11,12] : [E.ano === HOJE_ANO ? HOJE_MES : 1];
+  try {
+    for (const p of meses) { await garantirReal(E.ano, p); }
+    const ordem = 90;
+    await run(sb.from('lancamentos').insert(meses.map(p => ({ ano: E.ano, periodo: p, tipo, descricao: nome, valor: v, ordem }))));
+    await carregarAno(E.ano, true); toast(`"${nome}" lançada em ${meses.length} mês(es)`); desenhar();
+  } catch (e) { falha(e); }
 }
 
 // ---------------------------------------------------------------
 // Tela: Previsão 5 anos
 // ---------------------------------------------------------------
-const TIPOS_PREV = [['receita', 'Receitas'], ['acerto_muri', 'Previsão do Muri'], ['despesa', 'Contas'], ['visa', 'Fatura VISA']];
+const TIPOS_PREV = [['receita', 'Receitas fixas'], ['acerto_muri', 'Previsão do Muri'], ['despesa', 'Contas fixas'], ['visa', 'Fixas no VISA']];
 function quandoTexto(ps) {
   const a = (ps || []).slice().sort((x, y) => x - y).join(',');
   if (a === '1,2,3,4,5,6,7,8,9,10,11,12') return 'todos';
@@ -461,7 +562,7 @@ async function telaPrevisao() {
     for (let p = 1; p <= 15; p++) { const x = itensPeriodo(todos, a, p); it.push(...x.itens); if (x.previsto && x.itens.length && p <= 12) prevMeses++; }
     res.push([a, resumo(it), prevMeses]);
   }
-  let html = `<div class="aviso">O app prevê sempre os <b>5 próximos anos</b> a partir das contas abaixo. Cada valor estimado vale para o mês e ano em "a partir de". A cada ano seguinte, ele sobe pelo reajuste da conta, ou pelo padrão quando o campo fica vazio.
+  let html = `<div class="aviso">Cadastro das <b>contas fixas</b>. O app usa esta lista para prever sempre os <b>5 próximos anos</b>. Cada valor estimado vale para o mês e ano em "a partir de". A cada ano seguinte, ele sobe pelo reajuste da conta, ou pelo padrão quando o campo fica vazio.
     Meses já lançados usam os valores lançados; os outros usam a previsão.</div>
   <div class="barra">Reajuste padrão: <input id="reajPad" inputmode="decimal" value="${num(REAJ)}" style="width:80px;text-align:right" onchange="salvarReajuste(this.value)"> % ao ano</div>
   <section class="bloco"><h2>Resumo dos próximos anos</h2><div class="rolar"><table><thead><tr><th>Ano</th><th class="num">Receitas</th><th class="num">Total a pagar</th><th class="num">Sobra no ano</th><th class="num so-largo">Sobra por mês</th><th class="num">Previdência</th></tr></thead><tbody>
@@ -471,7 +572,7 @@ async function telaPrevisao() {
   </tbody></table></div></section>`;
   for (const [tipo, titulo] of TIPOS_PREV) {
     const lista = MODELO.filter(c => c.tipo === tipo);
-    html += `<section class="bloco"><h2>${titulo} previstas <span class="soma mini">valor em ${ANO_LIMITE}</span></h2><div class="rolar"><table><thead><tr>
+    html += `<section class="bloco"><h2>${titulo} <span class="soma mini">valor em ${ANO_LIMITE}</span></h2><div class="rolar"><table><thead><tr>
       <th style="width:34px">Ativa</th><th>Descrição</th><th class="num">Valor estimado</th><th>A partir de</th><th class="num">Reajuste %</th><th>Quando</th>${tipo === 'despesa' || tipo === 'visa' ? '<th>Muri</th>' : ''}<th class="so-largo">Parcelas</th><th class="num so-largo">Em ${ANO_LIMITE}</th><th></th></tr></thead><tbody>
       ${lista.map(c => {
         const rat = Number(c.rateio_muri) || 0;
