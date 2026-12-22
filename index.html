@@ -107,6 +107,13 @@ td .x:hover{color:var(--verm)}
 dialog{border:1px solid var(--pauta);border-radius:var(--r);padding:0;max-width:560px;width:94vw;color:var(--tinta)}
 dialog .cab{padding:10px 14px;border-bottom:2px solid var(--tinta);font-weight:700;font-size:17px}
 dialog .corpo{padding:10px 14px;max-height:60vh;overflow:auto}
+.formparc label{display:block;margin:0 0 10px;font-size:13px;color:#4A5A6B}
+.formparc input,.formparc select{display:block;width:100%;margin-top:3px;padding:6px 8px;border:1px solid var(--pauta);border-radius:3px;font:inherit;font-size:15px;color:var(--tinta);background:#fff;box-sizing:border-box}
+.formparc .linha2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.formparc .dupla{display:flex;gap:6px}.formparc .dupla select{flex:1}
+.formparc details{margin:0 0 10px;font-size:13px}.formparc summary{cursor:pointer;color:var(--caneta);margin-bottom:8px}
+.parc-resumo{background:var(--papel);border-left:3px solid var(--caneta);padding:8px 10px;margin:0 0 10px;font-size:14px}
+.add button+button{margin-left:14px}
 dialog .pe{padding:8px 14px;border-top:1px solid var(--pauta);text-align:right}
 .opcao{display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border:1px solid var(--pauta);border-radius:4px;margin-bottom:5px;cursor:pointer}
 .opcao:hover{border-color:var(--caneta);background:var(--cor2)}
@@ -403,7 +410,7 @@ async function telaMes() {
       ${s.tipo === 'visa' && lista.length ? `<div style="padding:6px 12px;border-bottom:1px solid var(--linha)"><button class="btn sec peq" onclick="pagarTodos('visa')">Marcar fatura inteira como paga</button></div>` : ''}
       <table><thead><tr>${temPago ? '<th style="width:34px">Pago</th>' : ''}<th>Descrição</th><th class="num">Valor</th>${temMuri ? '<th>Muri</th>' : ''}<th style="width:30px"></th></tr></thead><tbody>
       ${lista.map(l => l.previsto ? linhaPrev(l, temMuri, temPago) : linhaLanc(l, temMuri, temPago)).join('') || `<tr><td colspan="5" class="vazio">Nenhum lançamento</td></tr>`}
-      </tbody></table><div class="add"><button onclick="adicionar('${s.tipo}')">+ adicionar</button></div></section>`;
+      </tbody></table><div class="add"><button onclick="adicionar('${s.tipo}')">+ adicionar</button>${s.tipo === 'despesa' || s.tipo === 'visa' ? `<button onclick="abrirParcelada('${s.tipo}')">+ compra parcelada</button>` : ''}</div></section>`;
   }
   html += `<div class="colunas"><div>${col.esq}</div><div>${col.dir}</div></div>`;
   pintar(html);
@@ -653,7 +660,7 @@ async function telaPrevisao() {
         <td class="num so-largo mini">${num(valorNoAno(c, ANO_LIMITE))}</td>
         <td><button class="x" title="Excluir" onclick="excluirPrev(${c.id})">×</button></td></tr>`;
       }).join('') || `<tr><td colspan="10" class="vazio">Nenhuma</td></tr>`}
-      </tbody></table></div><div class="add"><button onclick="novaPrev('${tipo}')">+ adicionar</button></div></section>`;
+      </tbody></table></div><div class="add"><button onclick="novaPrev('${tipo}')">+ adicionar</button>${tipo === 'despesa' || tipo === 'visa' ? `<button onclick="abrirParcelada('${tipo}')">+ compra parcelada</button>` : ''}</div></section>`;
   }
   html += `<p class="mini">Parcelas: informe o nº da parcela no mês de início e o total (ex.: Argo 43/60 a partir de jan/2027). A conta some sozinha depois da última parcela. Para parcelas, deixe o reajuste em 0.</p>`;
   pintar(html);
@@ -671,6 +678,76 @@ function mudarParcela(id, campo, v) { const n = String(v).trim() ? parseInt(v) :
 async function salvarReajuste(v) {
   const n = lerNum(String(v).replace('%', '')); if (n === null || n < -50 || n > 100) { toast('Reajuste inválido'); return desenhar(); }
   try { await run(sb.from('configuracoes').upsert({ chave: 'reajuste_padrao', valor: n }, { onConflict: 'chave' }).select()); await carregarModelo(true); toast(`Reajuste padrão: ${num(n)}% ao ano`); desenhar(); } catch (e) { falha(e); }
+}
+// ---------------------------------------------------------------
+// Compra parcelada: vira conta fixa com parcelas + lançamentos nos meses já lançados
+// ---------------------------------------------------------------
+function abrirParcelada(tipo) {
+  const mes0 = E.tela === 'mes' && E.periodo <= 12 ? E.periodo : HOJE_MES, ano0 = E.tela === 'mes' ? E.ano : HOJE_ANO;
+  const opMes = ABREV.slice(1, 13).map((m, i) => `<option value="${i + 1}" ${i + 1 === mes0 ? 'selected' : ''}>${m}</option>`).join('');
+  const opAno = ANOS.map(a => `<option ${a === ano0 ? 'selected' : ''}>${a}</option>`).join('');
+  abrirDialogo('Compra parcelada', `<form id="fParc" class="formparc" onsubmit="salvarParcelada(event)" oninput="resumoParcelada()">
+    <label>O que é<input name="desc" required placeholder="ex.: Geladeira"></label>
+    <div class="linha2">
+      <label>Valor<input name="valor" required inputmode="decimal" placeholder="0,00"></label>
+      <label>Esse valor é<select name="base"><option value="parcela">de cada parcela</option><option value="total">o total da compra</option></select></label>
+    </div>
+    <div class="linha2">
+      <label>Nº de parcelas<input name="total" required inputmode="numeric" placeholder="ex.: 10"></label>
+      <label>Primeira parcela em<span class="dupla"><select name="mes">${opMes}</select><select name="ano">${opAno}</select></span></label>
+    </div>
+    <div class="linha2">
+      <label>Paga no<select name="tipo"><option value="despesa" ${tipo === 'despesa' ? 'selected' : ''}>Contas (débito, boleto)</option><option value="visa" ${tipo === 'visa' ? 'selected' : ''}>Cartão VISA</option></select></label>
+      <label>Muri<select name="rateio"><option value="0">não entra</option><option value="0.5">divide ½</option><option value="1">é do Muri</option></select></label>
+    </div>
+    <details><summary>Já começou a pagar antes?</summary>
+      <label>Nº da parcela que cai no mês escolhido acima<input name="ref" inputmode="numeric" value="1"></label>
+      <p class="mini">Ex.: se em janeiro vence a parcela 4 de 10, escolha janeiro e escreva 4.</p></details>
+    <p id="parcResumo" class="parc-resumo"></p>
+    <div style="text-align:right"><button class="btn" type="submit">Adicionar parcelas</button></div>
+  </form>`);
+  resumoParcelada();
+}
+function lerParcelada() {
+  const f = document.getElementById('fParc'); if (!f) return null;
+  const g = n => f.elements[n].value;
+  const total = parseInt(g('total')), ref = parseInt(g('ref') || '1'), v = lerNum(g('valor'));
+  if (!(total >= 1 && total <= 120) || !(ref >= 1 && ref <= total) || v === null || v <= 0) return { f, erro: true };
+  const parcela = g('base') === 'total' ? Math.round(v / total * 100) / 100 : v;
+  return { f, desc: g('desc').trim(), parcela, total, ref, mes: +g('mes'), ano: +g('ano'), tipo: g('tipo'), rateio: +g('rateio') };
+}
+function mesMais(ano, mes, k) { const t = ano * 12 + (mes - 1) + k; return [Math.floor(t / 12), t % 12 + 1]; }
+function resumoParcelada() {
+  const d = lerParcelada(), el = document.getElementById('parcResumo'); if (!el) return;
+  if (!d || d.erro) { el.textContent = 'Preencha valor e nº de parcelas.'; return; }
+  const restam = d.total - d.ref + 1, [aF, mF] = mesMais(d.ano, d.mes, restam - 1);
+  el.innerHTML = `${d.total}x de <b>${brl(d.parcela)}</b>${d.ref > 1 ? ` (faltam ${restam})` : ''}: de ${ABREV[d.mes]}/${d.ano} até ${ABREV[mF]}/${aF}, total ${brl(d.parcela * d.total)}.`;
+}
+async function salvarParcelada(ev) {
+  ev.preventDefault();
+  const d = lerParcelada();
+  if (!d || d.erro || !d.desc) return toast('Confira descrição, valor e nº de parcelas');
+  const btn = d.f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Salvando…';
+  try {
+    await carregarModelo();
+    const ordemPrev = (MODELO || []).reduce((m, c) => Math.max(m, c.ordem || 0), 0) + 1;
+    await run(sb.from('contas_previstas').insert({ tipo: d.tipo, descricao: d.desc, valor: d.parcela, ano_base: d.ano, mes_base: d.mes, reajuste_pct: 0, periodos: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], rateio_muri: d.rateio, parcela_ref: d.ref, parcela_total: d.total, ativo: true, ordem: ordemPrev }).select());
+    // meses que já têm lançamentos (ou já passaram) recebem a parcela agora; os demais vêm da previsão
+    const novos = [];
+    for (let k = 0; k <= d.total - d.ref; k++) {
+      const [a, m] = mesMais(d.ano, d.mes, k);
+      if (a > ANO_LIMITE) break;
+      const todos = await carregarAno(a);
+      const doMes = todos.filter(l => l.periodo === m);
+      if (!doMes.length && ehFuturo(a, m)) continue;
+      const ordem = doMes.filter(l => l.tipo === d.tipo).reduce((x, l) => Math.max(x, l.ordem || 0), 0) + 1 + novos.filter(n => n.ano === a && n.periodo === m).length;
+      novos.push({ ano: a, periodo: m, tipo: d.tipo, descricao: `${d.desc} ${d.ref + k}/${d.total}`, valor: d.parcela, rateio_muri: d.rateio, ordem, pago: false });
+    }
+    if (novos.length) await run(sb.from('lancamentos').insert(novos));
+    for (const a of new Set(novos.map(n => n.ano))) await carregarAno(a, true);
+    await carregarModelo(true);
+    dlg.close(); toast(`${d.desc}: ${d.total - d.ref + 1} parcelas de ${brl(d.parcela)} adicionadas`); desenhar();
+  } catch (e) { btn.disabled = false; btn.textContent = 'Adicionar parcelas'; falha(e); }
 }
 async function excluirPrev(id) { const c = MODELO.find(x => x.id === id); if (!confirm(`Excluir a conta prevista "${c.descricao}"? Meses já lançados não mudam.`)) return; try { await run(sb.from('contas_previstas').delete().eq('id', id)); await carregarModelo(true); desenhar(); } catch (e) { falha(e); } }
 async function novaPrev(tipo) {
