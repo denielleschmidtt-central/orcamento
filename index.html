@@ -170,6 +170,8 @@ dialog .pe{padding:8px 14px;border-top:1px solid var(--pauta);text-align:right}
 // ---------------------------------------------------------------
 const PERIODOS = ['', 'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto',
   'Setembro', 'Outubro', 'Novembro', 'Dezembro', 'Férias', '13º (1ª parcela)', '13º (2ª parcela)'];
+// ordem dos períodos como na planilha: Jan, Férias, Fev…Jun, 13º 1ª, Jul…Dez, 13º 2ª
+const ORDEM = [1, 13, 2, 3, 4, 5, 6, 14, 7, 8, 9, 10, 11, 12, 15];
 const ABREV = ['', 'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez', 'Férias', '13º 1ª', '13º 2ª'];
 const SECOES = [
   { tipo: 'receita', titulo: 'Receitas', ajuda: 'Salário, vale e outras entradas' },
@@ -314,7 +316,7 @@ function moldura(conteudo) {
 }
 
 function selAno(onchange) { return `<select onchange="${onchange}">${ANOS.map(a => `<option ${a === E.ano ? 'selected' : ''}>${a}</option>`).join('')}</select>`; }
-function selPeriodo(onchange) { return `<select onchange="${onchange}">${PERIODOS.map((p, i) => i ? `<option value="${i}" ${i === E.periodo ? 'selected' : ''}>${p}</option>` : '').join('')}</select>`; }
+function selPeriodo(onchange) { return `<select onchange="${onchange}">${ORDEM.map(i => `<option value="${i}" ${i === E.periodo ? 'selected' : ''}>${PERIODOS[i]}</option>`).join('')}</select>`; }
 
 async function desenhar() {
   const app = document.getElementById('app');
@@ -418,12 +420,15 @@ function linhaPrev(l, temMuri, temPago) {
     <td class="num" style="padding-right:14px">${num(l.valor)}</td>${temMuri ? `<td class="mini">${rat === 1 ? 'Muri' : rat === 0.5 ? '½' : '—'}</td>` : ''}<td></td></tr>`;
 }
 function moverPeriodo(d) {
-  let p = E.periodo + d, a = E.ano;
-  // ordem de navegação: meses 1..12; férias e 13º só pelo seletor
-  if (E.periodo > 12) p = d > 0 ? 1 : 12;
-  if (p > 12) { p = 1; a++; } if (p < 1) { p = 12; a--; }
-  if (!ANOS.includes(a)) return;
-  E.periodo = p; E.ano = a; desenhar();
+  // segue a ordem da planilha, pulando férias/13º que não têm nada
+  let i = ORDEM.indexOf(E.periodo), a = E.ano;
+  for (let n = 0; n < 16; n++) {
+    i += d;
+    if (i >= ORDEM.length) { i = 0; a++; } if (i < 0) { i = ORDEM.length - 1; a--; }
+    if (!ANOS.includes(a)) return;
+    const p = ORDEM[i];
+    if (p <= 12 || (cache[a] || []).some(l => l.periodo === p) || (ehFuturo(a, p) && projetar(a, p).length)) { E.periodo = p; E.ano = a; return desenhar(); }
+  }
 }
 function achar(id) { for (const a in cache) { const l = cache[a].find(x => x.id === id); if (l) return l; } }
 async function salvar(id, mud, redesenhar = true) {
@@ -489,7 +494,7 @@ async function telaAno() {
   const todos = await carregarAno(E.ano); await carregarModelo();
   // períodos: meses sempre; férias/13º só se tiverem algo
   const per = [], porPer = {};
-  for (let p = 1; p <= 15; p++) {
+  for (const p of ORDEM) {
     const x = itensPeriodo(todos, E.ano, p);
     if (p > 12 && !x.itens.length) continue;
     per.push(p); porPer[p] = x;
@@ -683,7 +688,7 @@ async function telaMuri() {
     <input value="${esc(filtro)}" style="width:130px" onchange="guardar('filtroMuri',this.value.trim());desenhar()"></div>
     <div class="aviso">A parte prevista do Muri é calculada pelas contas marcadas com <b>½</b> ou <b>Muri</b> na tela do mês, mais a previsão lançada. Como o valor dele varia, o que vale é o <b>recebido</b>, que vem do extrato importado.</div>`;
   let totP = 0, totR = 0, corpo = '';
-  for (let p = 1; p <= 15; p++) {
+  for (const p of ORDEM) {
     const it = todos.filter(l => l.periodo === p);
     const r = resumo(it); const rec = p <= 12 ? (recPorMes[p] || 0) : 0;
     if (!r.muri && !rec) continue;
