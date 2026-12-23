@@ -151,6 +151,15 @@ dialog .pe{padding:8px 14px;border-top:1px solid var(--pauta);text-align:right}
 .grade tr.forte.pagar td{bottom:27px}
 .grade tr.forte.sobra td{bottom:0;background:var(--tinta);color:#fff;font-size:15px}
 .grade tr.forte.sobra td.neg{color:#FF9C92}
+.grade input.mv{width:86px;border:0;background:transparent;text-align:right;font:inherit;color:inherit;padding:2px 0}
+.grade input.mv:focus{outline:2px solid var(--caneta);background:#fff}
+.grade td.prev input.mv{color:#8796A8;font-style:italic}
+.grade tr.destaque-l td{background:var(--tinta);color:#fff;font-weight:700}
+.grade tr.destaque-l td.neg{color:#FF9C92}
+.grade tr.destaque-l .col1{background:var(--tinta)}
+.btn.mini-btn{padding:1px 8px;font-size:12px;min-height:0}
+input.data{font:inherit;font-size:14px;padding:2px 4px;border:1px solid var(--pauta2);border-radius:4px}
+.chip.juros{background:#FCE8D9;color:#9A4A12}.chip.aberto{background:#FDECEC;color:#B3261E}
 .cards.ano .card{padding-top:7px;padding-bottom:7px}
 .grade.ano{max-height:calc(100vh - 205px);max-width:100%}
 .grade tr.grp td.col1{overflow:visible;z-index:3}
@@ -279,7 +288,7 @@ const E = {
 const HOJE_ANO = hoje.getFullYear(), HOJE_MES = hoje.getMonth() + 1;
 const ANO_LIMITE = HOJE_ANO + 5; // sempre 5 anos à frente
 const ANOS = []; for (let a = 2024; a <= ANO_LIMITE; a++) ANOS.push(a);
-const TELAS = [['mes', 'Mês'], ['ano', 'Ano'], ['prev', 'Contas fixas'], ['muri', 'Acerto Muri'], ['stream', 'Streamings'], ['extrato', 'Extrato']];
+const TELAS = [['mes', 'Mês'], ['ano', 'Ano'], ['prev', 'Contas fixas'], ['muri', 'Acerto Muri'], ['muriContas', 'Contas do Muri'], ['solar', 'Energia Solar'], ['stream', 'Streamings'], ['extrato', 'Extrato']];
 
 // ---------------------------------------------------------------
 // Previsão: contas previstas + reajuste anual
@@ -344,7 +353,7 @@ function moldura(conteudo) {
   return `<header><h1>Orçamento</h1>
   <nav>${TELAS.map(([k, n]) => `<button class="${E.tela === k ? 'ativo' : ''}" onclick="irPara('${k}')">${n}</button>`).join('')}</nav>
   <span class="quem so-largo">${esc(E.email.split('@')[0])}</span><button class="sair" onclick="sair()">Sair</button></header>
-  <main id="tela" class="${E.tela === 'ano' ? 'largo' : ''}">${conteudo}</main>`;
+  <main id="tela" class="${E.tela === 'ano' || E.tela === 'muriContas' ? 'largo' : ''}">${conteudo}</main>`;
 }
 
 function selAno(onchange) { return `<select onchange="${onchange}">${ANOS.map(a => `<option ${a === E.ano ? 'selected' : ''}>${a}</option>`).join('')}</select>`; }
@@ -360,6 +369,8 @@ async function desenhar() {
     else if (E.tela === 'ano') await telaAno();
     else if (E.tela === 'prev') await telaPrevisao();
     else if (E.tela === 'muri') await telaMuri();
+    else if (E.tela === 'muriContas') await telaMuriContas();
+    else if (E.tela === 'solar') await telaSolar();
     else if (E.tela === 'stream') await telaStreamings();
     else if (E.tela === 'extrato') await telaExtrato();
   } catch (e) { document.getElementById('tela').innerHTML = `<div class="aviso erro">Não foi possível carregar: ${esc(e.message || e)}</div>`; console.error(e); }
@@ -916,6 +927,160 @@ async function telaMuri() {
     ${corpo ? `<tr style="font-weight:600"><td>Total</td><td class="num">${num(tD)}</td><td class="num">${num(tL)}</td><td class="num ${tL - tD < 0 ? 'neg' : ''}">${num(tL - tD)}</td><td class="num">${num(tR)}</td><td class="so-largo"></td></tr>` : ''}
     </tbody></table></div></section>`;
   pintar(html);
+}
+
+// ---------------------------------------------------------------
+// Tela: Energia Solar (controle paralelo do financiamento)
+// ---------------------------------------------------------------
+const fmtData = d => d ? d.split('-').reverse().join('/') : '';
+const hojeIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+async function telaSolar() {
+  const lista = await run(sb.from('solar_parcelas').select('*').order('numero'));
+  const cfg = await run(sb.from('configuracoes').select('*'));
+  const vc = cfg.find(c => c.chave === 'solar_valor'); const valor = vc ? Number(vc.valor) : 0;
+  const mesAtual = `${HOJE_ANO}-${String(HOJE_MES).padStart(2, '0')}-01`;
+  let saldo = valor, pago = 0, pMuri = 0, pDeni = 0, falta = 0, juros = 0, nPagas = 0, linhas = '';
+  const prox = lista.find(p => !p.data_pagamento);
+  for (const p of lista) {
+    const tot = Number(p.muri) + Number(p.deni);
+    const antes = saldo; saldo = Math.round((saldo - tot) * 100) / 100;
+    const jp = Math.max(0, Math.round((tot - Math.max(0, antes)) * 100) / 100); juros += jp;
+    const [a, m] = p.mes_ref.split('-').map(Number);
+    if (p.data_pagamento) { pago += tot; pMuri += Number(p.muri); pDeni += Number(p.deni); nPagas++; } else falta += tot;
+    const aberto = !p.data_pagamento && p.mes_ref <= mesAtual;
+    linhas += `<tr class="${p.data_pagamento ? 'pago' : ''}"><td class="num">${p.numero}</td><td>${ABREV[m]}/${a}</td>
+      <td class="num"><input class="valor" inputmode="decimal" value="${num(p.muri)}" onchange="salvarSolar(${p.id},'muri',this.value)"></td>
+      <td class="num"><input class="valor" inputmode="decimal" value="${num(p.deni)}" onchange="salvarSolar(${p.id},'deni',this.value)"></td>
+      <td class="num">${num(tot)}</td>
+      <td><input type="date" class="data" value="${p.data_pagamento || ''}" onchange="salvarSolar(${p.id},'data_pagamento',this.value)">${p.data_pagamento || p !== prox ? '' : ` <button class="btn mini-btn" onclick="salvarSolar(${p.id},'data_pagamento','${hojeIso()}')">Paguei hoje</button>`}</td>
+      <td class="num ${saldo < 0 ? 'neg' : ''}">${num(saldo)}</td>
+      <td>${jp > 0 ? `<span class="chip juros">juros${jp < tot ? ' ' + num(jp) : ''}</span>` : ''} ${aberto ? '<span class="chip aberto">em aberto</span>' : ''}</td></tr>`;
+  }
+  const total = pago + falta;
+  let html = `<div class="cards">
+    <div class="card" style="cursor:pointer" onclick="mudarValorSolar(${valor})" title="Clique para mudar"><div class="rot">Valor financiado ✎</div><div class="val">${brl(valor)}</div></div>
+    <div class="card"><div class="rot">Pago (${nPagas} de ${lista.length} parcelas)</div><div class="val">${brl(pago)}</div></div>
+    <div class="card"><div class="rot">Muri pagou</div><div class="val">${brl(pMuri)}</div></div>
+    <div class="card"><div class="rot">Deni pagou</div><div class="val">${brl(pDeni)}</div></div>
+    <div class="card"><div class="rot">Juros no total</div><div class="val">${brl(juros)}</div></div>
+    <div class="card destaque"><div class="rot">Falta pagar (${lista.length - nPagas} parcelas)</div><div class="val">${brl(falta)}</div></div></div>
+  <div class="aviso">Controle à parte do financiamento: não mexe no Orçamento. O <b>saldo</b> é o valor financiado menos as parcelas, como na planilha; quando passa de zero, o que se paga a mais é <b>juros</b>. No total, as ${lista.length} parcelas somam ${brl(total)}.</div>
+  <section class="bloco"><div class="rolar"><table><thead><tr><th class="num">Nº</th><th>Mês</th><th class="num">Muri</th><th class="num">Deni</th><th class="num">Total</th><th>Pago em</th><th class="num">Saldo</th><th></th></tr></thead><tbody>
+  ${linhas || '<tr><td colspan="8" class="vazio">Nenhuma parcela</td></tr>'}
+  <tr style="font-weight:600"><td></td><td>Total</td><td class="num">${num(lista.reduce((s, p) => s + Number(p.muri), 0))}</td><td class="num">${num(lista.reduce((s, p) => s + Number(p.deni), 0))}</td><td class="num">${num(total)}</td><td></td><td></td><td></td></tr>
+  </tbody></table></div><div class="add"><button onclick="novaParcelaSolar()">+ parcela</button>${lista.length ? ` <button onclick="removerParcelaSolar(${lista[lista.length - 1].id},${lista[lista.length - 1].numero})">remover a última</button>` : ''}</div></section>`;
+  pintar(html);
+  window.__solar = lista;
+}
+async function salvarSolar(id, campo, v) {
+  let val = v;
+  if (campo !== 'data_pagamento') { val = lerNum(v); if (val === null) { toast('Valor inválido'); return desenhar(); } }
+  else val = v || null;
+  try { await run(sb.from('solar_parcelas').update({ [campo]: val }).eq('id', id).select()); if (campo === 'data_pagamento' && val) toast('Parcela marcada como paga em ' + fmtData(val)); desenhar(); } catch (e) { falha(e); }
+}
+async function mudarValorSolar(atual) {
+  const v = lerNum(prompt('Valor financiado (R$):', num(atual)) || ''); if (v === null) return;
+  try { await run(sb.from('configuracoes').upsert({ chave: 'solar_valor', valor: v }).select()); desenhar(); } catch (e) { falha(e); }
+}
+async function novaParcelaSolar() {
+  const l = window.__solar || []; const u = l[l.length - 1];
+  let a = HOJE_ANO, m = HOJE_MES; if (u) { [a, m] = u.mes_ref.split('-').map(Number); m++; if (m > 12) { m = 1; a++; } }
+  try { await run(sb.from('solar_parcelas').insert({ numero: u ? u.numero + 1 : 1, mes_ref: `${a}-${String(m).padStart(2, '0')}-01`, muri: u ? u.muri : 150, deni: u ? u.deni : 150 }).select()); desenhar(); } catch (e) { falha(e); }
+}
+async function removerParcelaSolar(id, n) { if (!confirm(`Remover a parcela ${n}?`)) return; try { await run(sb.from('solar_parcelas').delete().eq('id', id)); desenhar(); } catch (e) { falha(e); } }
+
+// ---------------------------------------------------------------
+// Tela: Contas do Muri (o que ele recebe e paga, para prever quanto traz)
+// ---------------------------------------------------------------
+const MESES12 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+function muriAtivo(it, ano, m) {
+  const ini = ano > it.ano_ini || (ano === it.ano_ini && m >= it.mes_ini);
+  const fim = !it.ano_fim || ano < it.ano_fim || (ano === it.ano_fim && m <= it.mes_fim);
+  return ini && fim;
+}
+const ymd = (a, m) => a ? `${a}-${String(m).padStart(2, '0')}` : '';
+async function telaMuriContas() {
+  const ano = E.ano;
+  const itens = await run(sb.from('muri_itens').select('*').order('ordem').order('id'));
+  const vals = await run(sb.from('muri_valores').select('*').eq('ano', ano));
+  const todos = await carregarAno(ano); await carregarModelo();
+  const cel = (it, m) => { const o = vals.find(v => v.item_id === it.id && v.periodo === m); if (o) return { v: Number(o.valor), ov: true }; return muriAtivo(it, ano, m) ? { v: Number(it.valor), ov: false } : null; };
+  const soma = { receita: {}, conta: {} }; MESES12.forEach(m => { soma.receita[m] = 0; soma.conta[m] = 0; });
+  const linhasDe = tipo => itens.filter(i => i.tipo === tipo).map(it => {
+    let t = 0;
+    const tds = MESES12.map(m => { const c = cel(it, m); if (c) { soma[tipo][m] += c.v; t += c.v; }
+      return `<td class="num ${c && !c.ov ? 'prev' : ''}"><input class="mv" inputmode="decimal" value="${c ? num(c.v) : ''}" placeholder="—" title="${c && c.ov ? 'Valor só deste mês (apague para voltar ao padrão)' : 'Valor padrão'}" onchange="salvarMuriValor(${it.id},${m},this.value)"></td>`; }).join('');
+    return `<tr><td class="col1" title="${esc(it.descricao)}">${esc(it.descricao)}</td>${tds}<td class="num tot">${num(t)}</td></tr>`;
+  }).join('');
+  const rec = linhasDe('receita'), con = linhasDe('conta');
+  const sobra = {}, orc = {}, orcPrev = {}; let tR = 0, tC = 0, tS = 0, tO = 0;
+  for (const m of MESES12) {
+    sobra[m] = Math.round((soma.receita[m] - soma.conta[m]) * 100) / 100;
+    const ip = itensPeriodo(todos, ano, m); orcPrev[m] = ip.previsto;
+    orc[m] = ip.itens.filter(l => l.tipo === 'acerto_muri').reduce((s, l) => s + Number(l.valor), 0);
+    tR += soma.receita[m]; tC += soma.conta[m]; tS += sobra[m]; tO += orc[m];
+  }
+  const linhaS = (rot, f, cls, tot) => `<tr class="soma ${cls || ''}"><td class="col1">${rot}</td>${MESES12.map(m => { const v = f(m); return `<td class="num ${v < 0 ? 'neg' : ''}">${num(v)}</td>`; }).join('')}<td class="num tot">${num(tot)}</td></tr>`;
+  const cab = `<tr><th class="col1">${ano}</th>${MESES12.map(m => `<th class="num">${ABREV[m]}</th>`).join('')}<th class="num tot">Total</th></tr>`;
+  const html = `<div class="barra">${selAno('E.ano=+this.value;desenhar()')}<span class="mini">O Muri entra com o login dele e preenche o que recebe e as contas dele.</span></div>
+  <div class="cards"><div class="card"><div class="rot">Ele recebe em ${ano}</div><div class="val">${brl(tR)}</div></div>
+    <div class="card"><div class="rot">Contas dele</div><div class="val">${brl(tC)}</div></div>
+    <div class="card"><div class="rot">No Orçamento (bloco Muri)</div><div class="val">${brl(tO)}</div></div>
+    <div class="card destaque"><div class="rot">Sobra dele no ano</div><div class="val ${tS < 0 ? 'neg' : 'pos'}">${brl(tS)}</div></div></div>
+  <div class="grade"><table><thead>${cab}</thead><tbody>
+    <tr class="grp"><td class="col1">Recebe</td><td colspan="12"></td><td class="tot"></td></tr>${rec}
+    <tr><td class="col1 add-l"><a href="#" onclick="novoItemMuri('receita');return false">+ entrada</a></td><td colspan="12"></td><td class="tot"></td></tr>
+    ${linhaS('Total que recebe', m => soma.receita[m], '', tR)}
+    <tr class="grp"><td class="col1">Contas dele</td><td colspan="12"></td><td class="tot"></td></tr>${con}
+    <tr><td class="col1 add-l"><a href="#" onclick="novoItemMuri('conta');return false">+ conta</a></td><td colspan="12"></td><td class="tot"></td></tr>
+    ${linhaS('Total das contas', m => soma.conta[m], '', tC)}
+    <tr class="grp"><td class="col1">Resultado</td><td colspan="12"></td><td class="tot"></td></tr>
+    ${linhaS('Sobra dele', m => sobra[m], 'destaque-l', tS)}
+    <tr class="soma"><td class="col1" title="Total do bloco Muri no Orçamento">No Orçamento</td>${MESES12.map(m => `<td class="num ${orcPrev[m] ? 'prev' : ''}">${num(orc[m])}</td>`).join('')}<td class="num tot">${num(tO)}</td></tr>
+    <tr><td class="col1 mini">Levar a sobra</td>${MESES12.map(m => `<td class="num">${cents(sobra[m]) !== cents(orc[m]) && sobra[m] > 0 ? `<button class="mini-btn btn sec" title="Pôr ${num(sobra[m])} no bloco Muri de ${PERIODOS[m]}" onclick="levarMuri(${m},${sobra[m]})">usar</button>` : ''}</td>`).join('')}<td></td></tr>
+  </tbody></table></div>
+  <p class="mini">Valores em cinza itálico repetem o valor padrão da linha. Mudar um mês na tabela vale só para aquele mês; apagar o valor volta ao padrão. "No Orçamento" é o total do bloco Muri de cada mês, que entra na sobra da casa; "usar" troca esse total pela sobra dele.</p>
+  ${itens.length ? `<section class="bloco"><h2>Cadastro</h2><div class="rolar"><table><thead><tr><th>Tipo</th><th>Descrição</th><th class="num">Valor padrão</th><th>Desde</th><th>Até</th><th></th></tr></thead><tbody>
+  ${itens.map(it => `<tr><td class="mini">${it.tipo === 'receita' ? 'entrada' : 'conta'}</td>
+    <td><input class="desc" value="${esc(it.descricao)}" onchange="salvarItemMuri(${it.id},{descricao:this.value.trim()||'Sem nome'})"></td>
+    <td class="num"><input class="valor" inputmode="decimal" value="${num(it.valor)}" onchange="const v=lerNum(this.value);v===null?desenhar():salvarItemMuri(${it.id},{valor:v})"></td>
+    <td><input type="month" value="${ymd(it.ano_ini, it.mes_ini)}" onchange="mudarPeriodoMuri(${it.id},'ini',this.value)"></td>
+    <td><input type="month" value="${ymd(it.ano_fim, it.mes_fim)}" onchange="mudarPeriodoMuri(${it.id},'fim',this.value)" title="Deixe vazio se não tem fim"></td>
+    <td><button class="x" onclick="excluirItemMuri(${it.id})">×</button></td></tr>`).join('')}
+  </tbody></table></div></section>` : ''}`;
+  pintar(html);
+}
+async function salvarMuriValor(id, m, txt) {
+  try {
+    if (!String(txt).trim()) await run(sb.from('muri_valores').delete().eq('item_id', id).eq('ano', E.ano).eq('periodo', m));
+    else { const v = lerNum(txt); if (v === null) { toast('Valor inválido'); return desenhar(); } await run(sb.from('muri_valores').upsert({ item_id: id, ano: E.ano, periodo: m, valor: v }, { onConflict: 'item_id,ano,periodo' }).select()); }
+    desenhar();
+  } catch (e) { falha(e); }
+}
+async function novoItemMuri(tipo) {
+  const d = (prompt(tipo === 'receita' ? 'De onde vem (ex.: Salário):' : 'Nome da conta:') || '').trim(); if (!d) return;
+  const v = lerNum(prompt('Valor por mês (R$):', '0,00') || ''); if (v === null) return toast('Valor inválido');
+  const ini = E.ano === HOJE_ANO ? HOJE_MES : 1;
+  try { await run(sb.from('muri_itens').insert({ tipo, descricao: d, valor: v, ano_ini: E.ano, mes_ini: ini, ordem: 99 }).select()); toast(`${d}: ${brl(v)} por mês a partir de ${PERIODOS[ini]}/${E.ano}`); desenhar(); } catch (e) { falha(e); }
+}
+async function salvarItemMuri(id, mud) { try { await run(sb.from('muri_itens').update(mud).eq('id', id).select()); desenhar(); } catch (e) { falha(e); } }
+async function mudarPeriodoMuri(id, qual, v) {
+  if (qual === 'ini' && !v) { toast('Informe o mês de início'); return desenhar(); }
+  const [a, m] = v ? v.split('-').map(Number) : [null, null];
+  salvarItemMuri(id, qual === 'ini' ? { ano_ini: a, mes_ini: m } : { ano_fim: a, mes_fim: m });
+}
+async function excluirItemMuri(id) { if (!confirm('Excluir esta linha, com os valores de todos os meses?')) return; try { await run(sb.from('muri_itens').delete().eq('id', id)); desenhar(); } catch (e) { falha(e); } }
+async function levarMuri(m, v) {
+  try {
+    await garantirReal(E.ano, m);
+    const it = (await carregarAno(E.ano)).filter(l => l.periodo === m && l.tipo === 'acerto_muri');
+    if (it.length > 1) return toast(`${PERIODOS[m]} tem mais de um lançamento no bloco Muri: ajuste pelo Mês`);
+    const antes = it.length ? Number(it[0].valor) : 0;
+    if (!confirm(`Pôr ${brl(v)} no bloco Muri de ${PERIODOS[m]}/${E.ano}?${it.length ? ` (hoje: ${brl(antes)})` : ''}`)) return;
+    if (it.length) await run(sb.from('lancamentos').update({ valor: v }).eq('id', it[0].id).select());
+    else await run(sb.from('lancamentos').insert({ ano: E.ano, periodo: m, tipo: 'acerto_muri', descricao: 'Previsão Muri', valor: v, ordem: 0 }).select());
+    await carregarAno(E.ano, true); toast(`Bloco Muri de ${PERIODOS[m]}: ${brl(v)}`); desenhar();
+  } catch (e) { falha(e); }
 }
 
 // ---------------------------------------------------------------
