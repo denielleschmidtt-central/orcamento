@@ -102,6 +102,8 @@ td .x:hover{color:var(--verm)}
 .login p{color:var(--suave);margin:0 0 16px}
 .login label{display:block;font-size:14px;color:var(--suave);margin:10px 0 3px}
 .login input{width:100%;padding:9px;border:1px solid var(--pauta);border-radius:4px;font-size:16px}
+.login .esqueci{margin:12px 0 0;text-align:center;font-size:14px}
+.login .esqueci a{color:var(--caneta)}
 .login .btn{width:100%;margin-top:16px;padding:10px;font-size:16px}
 .chip{display:inline-block;font-size:12px;padding:0 6px;border-radius:3px;background:var(--cor2);color:var(--caneta)}
 .mini{font-size:13px;color:var(--suave)}
@@ -229,6 +231,8 @@ function abrirDialogo(titulo, html) { document.getElementById('dlgCab').textCont
 // Banco (Supabase)
 // ---------------------------------------------------------------
 const CFG = window.CONTAS_CONFIG || {};
+// link de "esqueci minha senha" volta com #...type=recovery (guardar antes do cliente limpar o endereço)
+const RECUPERANDO = /type=recovery/.test(location.hash);
 let sb = null;
 if (window.__CLIENTE_TESTE__) sb = window.__CLIENTE_TESTE__;
 else if (CFG.url && CFG.chave && window.supabase) sb = window.supabase.createClient(CFG.url, CFG.chave);
@@ -386,7 +390,8 @@ function telaLogin(msg) {
     ${msg ? `<div class="aviso erro">${esc(msg)}</div>` : ''}
     <label>E-mail</label><input id="lEmail" type="email" autocomplete="username" required>
     <label>Senha</label><input id="lSenha" type="password" autocomplete="current-password" required>
-    <button class="btn" id="lBtn">Entrar</button></form>`;
+    <button class="btn" id="lBtn">Entrar</button>
+    <p class="esqueci"><a href="#" onclick="esqueciSenha();return false">Esqueci minha senha</a></p></form>`;
 }
 async function entrar(ev) {
   ev.preventDefault();
@@ -395,6 +400,33 @@ async function entrar(ev) {
   if (error) return telaLogin('E-mail ou senha incorretos.');
   E.email = data.user.email;
   desenhar();
+}
+async function esqueciSenha() {
+  const campo = document.getElementById('lEmail');
+  const email = ((campo && campo.value) || prompt('Seu e-mail:') || '').trim();
+  if (!email) return;
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  if (error) return telaLogin('Não foi possível enviar agora: ' + error.message);
+  document.getElementById('app').innerHTML = `<div class="login"><h1>Orçamento</h1><div class="aviso">Se <b>${esc(email)}</b> tem acesso, chega em alguns minutos um e-mail com um link. Abra o link para criar a senha nova. Confira também o spam.</div><button class="btn" onclick="telaLogin()">Voltar</button></div>`;
+}
+function telaNovaSenha(msg) {
+  document.getElementById('app').innerHTML = `<form class="login" onsubmit="salvarNovaSenha(event)">
+    <h1>Orçamento</h1><p>Crie a senha nova de <b>${esc(E.email)}</b>.</p>
+    ${msg ? `<div class="aviso erro">${esc(msg)}</div>` : ''}
+    <label>Senha nova</label><input id="nSenha" type="password" autocomplete="new-password" minlength="6" required>
+    <label>Repita a senha</label><input id="nSenha2" type="password" autocomplete="new-password" minlength="6" required>
+    <button class="btn" id="nBtn">Salvar senha</button></form>`;
+}
+async function salvarNovaSenha(ev) {
+  ev.preventDefault();
+  const a = document.getElementById('nSenha').value, b = document.getElementById('nSenha2').value;
+  if (a !== b) return telaNovaSenha('As duas senhas não são iguais.');
+  if (a.length < 6) return telaNovaSenha('Use pelo menos 6 caracteres.');
+  document.getElementById('nBtn').disabled = true;
+  const { error } = await sb.auth.updateUser({ password: a });
+  if (error) return telaNovaSenha('Não foi possível salvar: ' + error.message);
+  history.replaceState(null, '', location.pathname);
+  desenhar(); toast('Senha nova salva');
 }
 async function sair() { await sb.auth.signOut(); E.email = ''; Object.keys(cache).forEach(k => delete cache[k]); desenhar(); }
 
@@ -1271,6 +1303,7 @@ async function conciliarAuto() {
     const { data } = await sb.auth.getSession();
     if (data && data.session) E.email = data.session.user.email;
     sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_OUT') { E.email = ''; } });
+    if (RECUPERANDO && E.email) return telaNovaSenha();
   }
   desenhar();
 })();
