@@ -1039,29 +1039,31 @@ async function telaMuriContas() {
   const hist = await run(sb.from('muri_valores').select('*').gte('ano', HOJE_ANO - 1));
   const todos = await carregarAno(ano); await carregarModelo();
   // média dos últimos 12 meses (até o mês atual), só com os valores lançados mês a mês
-  const ag = HOJE_ANO * 12 + HOJE_MES, dentro = v => { const k = v.ano * 12 + v.periodo; return k > ag - 12 && k <= ag; };
+  const ag = HOJE_ANO * 12 + HOJE_MES, dentro = v => { if (v.periodo > 12) return false; const k = v.ano * 12 + v.periodo; return k > ag - 12 && k <= ag; };
   const media12 = it => { const l = hist.filter(v => v.item_id === it.id && dentro(v)); return l.length ? { v: Math.round(l.reduce((a, v) => a + Number(v.valor), 0) / l.length * 100) / 100, n: l.length } : null; };
   const recMes = {}; hist.filter(dentro).forEach(v => { const it = itens.find(i => i.id === v.item_id); if (it && it.tipo === 'receita') { const k = v.ano * 12 + v.periodo; recMes[k] = (recMes[k] || 0) + Number(v.valor); } });
   const kRec = Object.keys(recMes), mediaRec = kRec.length ? kRec.reduce((a, k) => a + recMes[k], 0) / kRec.length : null;
   const med = (t, n) => n ? num(t / n) : '';
-  const cel = (it, m) => { const o = vals.find(v => v.item_id === it.id && v.periodo === m); if (o) return { v: Number(o.valor), ov: true }; return muriAtivo(it, ano, m) ? { v: Number(it.valor), ov: false } : null; };
-  const soma = { receita: {}, conta: {} }; MESES12.forEach(m => { soma.receita[m] = 0; soma.conta[m] = 0; });
+  const cel = (it, m) => { const o = vals.find(v => v.item_id === it.id && v.periodo === m); if (o) return { v: Number(o.valor), ov: true }; return m <= 12 && muriAtivo(it, ano, m) ? { v: Number(it.valor), ov: false } : null; };
+  // colunas como no Orçamento: Jan, Férias, Fev…Jun, 13º 1ª, Jul…Dez, 13º 2ª (férias e 13º só com valor lançado)
+  const PM = ORDEM;
+  const soma = { receita: {}, conta: {} }; PM.forEach(m => { soma.receita[m] = 0; soma.conta[m] = 0; });
   const linhasDe = tipo => itens.filter(i => i.tipo === tipo).map(it => {
-    let t = 0, n = 0;
-    const tds = MESES12.map(m => { const c = cel(it, m); if (c) { soma[tipo][m] += c.v; t += c.v; if (c.v) n++; }
+    let t = 0, tm = 0, n = 0;
+    const tds = PM.map(m => { const c = cel(it, m); if (c) { soma[tipo][m] += c.v; t += c.v; if (c.v && m <= 12) { tm += c.v; n++; } }
       return `<td class="num ${c && !c.ov ? 'prev' : ''}"><input class="mv" inputmode="decimal" value="${c ? num(c.v) : ''}" placeholder="—" title="${c && c.ov ? 'Valor só deste mês (apague para voltar ao padrão)' : 'Valor padrão'}" onchange="salvarMuriValor(${it.id},${m},this.value)"></td>`; }).join('');
-    return `<tr><td class="col1" title="${esc(it.descricao)}">${esc(it.descricao)}</td>${tds}<td class="num tot">${num(t)}</td><td class="num med">${med(t, n)}</td></tr>`;
+    return `<tr><td class="col1" title="${esc(it.descricao)}">${esc(it.descricao)}</td>${tds}<td class="num tot">${num(t)}</td><td class="num med">${med(tm, n)}</td></tr>`;
   }).join('');
   const rec = linhasDe('receita'), con = linhasDe('conta');
   const sobra = {}, orc = {}, orcPrev = {}; let tR = 0, tC = 0, tS = 0, tO = 0;
-  for (const m of MESES12) {
+  for (const m of PM) {
     sobra[m] = Math.round((soma.receita[m] - soma.conta[m]) * 100) / 100;
     const ip = itensPeriodo(todos, ano, m); orcPrev[m] = ip.previsto;
     orc[m] = ip.itens.filter(l => l.tipo === 'acerto_muri').reduce((s, l) => s + Number(l.valor), 0);
     tR += soma.receita[m]; tC += soma.conta[m]; tS += sobra[m]; tO += orc[m];
   }
-  const linhaS = (rot, f, cls, tot) => { const n = MESES12.filter(m => f(m)).length; return `<tr class="soma ${cls || ''}"><td class="col1">${rot}</td>${MESES12.map(m => { const v = f(m); return `<td class="num ${v < 0 ? 'neg' : ''}">${num(v)}</td>`; }).join('')}<td class="num tot">${num(tot)}</td><td class="num med">${med(tot, n)}</td></tr>`; };
-  const cab = `<tr><th class="col1">${ano}</th>${MESES12.map(m => `<th class="num">${ABREV[m]}</th>`).join('')}<th class="num tot">Total</th><th class="num" title="Média dos meses com valor neste ano">Média</th></tr>`;
+  const linhaS = (rot, f, cls, tot) => { const ms = MESES12.filter(m => f(m)), tm = ms.reduce((s, m) => s + f(m), 0); return `<tr class="soma ${cls || ''}"><td class="col1">${rot}</td>${PM.map(m => { const v = f(m); return `<td class="num ${v < 0 ? 'neg' : ''}">${m > 12 && !v ? '' : num(v)}</td>`; }).join('')}<td class="num tot">${num(tot)}</td><td class="num med">${med(tm, ms.length)}</td></tr>`; };
+  const cab = `<tr><th class="col1">${ano}</th>${PM.map(m => `<th class="num">${ABREV[m]}</th>`).join('')}<th class="num tot">Total</th><th class="num" title="Média dos meses normais (sem férias e 13º) com valor neste ano">Média</th></tr>`;
   const html = `<div class="barra">${selAno('E.ano=+this.value;desenhar()')}<span class="mini">O Muri entra com o login dele e preenche o que recebe e as contas dele.</span></div>
   <div class="cards"><div class="card"><div class="rot">Ele recebe em ${ano}</div><div class="val">${brl(tR)}</div></div>
     <div class="card"><div class="rot">Média que recebe (12 meses)</div><div class="val">${mediaRec === null ? '—' : brl(mediaRec)}</div></div>
@@ -1069,18 +1071,18 @@ async function telaMuriContas() {
     <div class="card"><div class="rot">No Orçamento (bloco Muri)</div><div class="val">${brl(tO)}</div></div>
     <div class="card destaque"><div class="rot">Sobra dele no ano</div><div class="val ${tS < 0 ? 'neg' : 'pos'}">${brl(tS)}</div></div></div>
   <div class="grade"><table><thead>${cab}</thead><tbody>
-    <tr class="grp"><td class="col1">Recebe</td><td colspan="12"></td><td class="tot"></td><td></td></tr>${rec}
-    <tr><td class="col1 add-l"><a href="#" onclick="novoItemMuri('receita');return false">+ entrada</a></td><td colspan="12"></td><td class="tot"></td><td></td></tr>
+    <tr class="grp"><td class="col1">Recebe</td><td colspan="15"></td><td class="tot"></td><td></td></tr>${rec}
+    <tr><td class="col1 add-l"><a href="#" onclick="novoItemMuri('receita');return false">+ entrada</a></td><td colspan="15"></td><td class="tot"></td><td></td></tr>
     ${linhaS('Total que recebe', m => soma.receita[m], '', tR)}
-    <tr class="grp"><td class="col1">Contas dele</td><td colspan="12"></td><td class="tot"></td><td></td></tr>${con}
-    <tr><td class="col1 add-l"><a href="#" onclick="novoItemMuri('conta');return false">+ conta</a></td><td colspan="12"></td><td class="tot"></td><td></td></tr>
+    <tr class="grp"><td class="col1">Contas dele</td><td colspan="15"></td><td class="tot"></td><td></td></tr>${con}
+    <tr><td class="col1 add-l"><a href="#" onclick="novoItemMuri('conta');return false">+ conta</a></td><td colspan="15"></td><td class="tot"></td><td></td></tr>
     ${linhaS('Total das contas', m => soma.conta[m], '', tC)}
-    <tr class="grp"><td class="col1">Resultado</td><td colspan="12"></td><td class="tot"></td><td></td></tr>
+    <tr class="grp"><td class="col1">Resultado</td><td colspan="15"></td><td class="tot"></td><td></td></tr>
     ${linhaS('Sobra dele', m => sobra[m], 'destaque-l', tS)}
-    <tr class="soma"><td class="col1" title="Total do bloco Muri no Orçamento">No Orçamento</td>${MESES12.map(m => `<td class="num ${orcPrev[m] ? 'prev' : ''}">${num(orc[m])}</td>`).join('')}<td class="num tot">${num(tO)}</td><td></td></tr>
-    <tr><td class="col1 mini">Levar a sobra</td>${MESES12.map(m => `<td class="num">${cents(sobra[m]) !== cents(orc[m]) && sobra[m] > 0 ? `<button class="mini-btn btn sec" title="Pôr ${num(sobra[m])} no bloco Muri de ${PERIODOS[m]}" onclick="levarMuri(${m},${sobra[m]})">usar</button>` : ''}</td>`).join('')}<td></td><td></td></tr>
+    <tr class="soma"><td class="col1" title="Total do bloco Muri no Orçamento">No Orçamento</td>${PM.map(m => `<td class="num ${orcPrev[m] ? 'prev' : ''}">${m > 12 && !orc[m] ? '' : num(orc[m])}</td>`).join('')}<td class="num tot">${num(tO)}</td><td></td></tr>
+    <tr><td class="col1 mini">Levar a sobra</td>${PM.map(m => `<td class="num">${cents(sobra[m]) !== cents(orc[m]) && sobra[m] > 0 ? `<button class="mini-btn btn sec" title="Pôr ${num(sobra[m])} no bloco Muri de ${PERIODOS[m]}" onclick="levarMuri(${m},${sobra[m]})">usar</button>` : ''}</td>`).join('')}<td></td><td></td></tr>
   </tbody></table></div>
-  <p class="mini">"Média" é a média dos meses com valor no ano mostrado. No Cadastro, "Média 12 meses" usa só os valores lançados mês a mês nos últimos 12 meses (até ${ABREV[HOJE_MES]}/${HOJE_ANO}); para lançar o histórico de vários meses de uma vez, use "Colar histórico". Valores em cinza itálico repetem o valor padrão da linha. Mudar um mês na tabela vale só para aquele mês; apagar o valor volta ao padrão. "No Orçamento" é o total do bloco Muri de cada mês, que entra na sobra da casa; "usar" troca esse total pela sobra dele.</p>
+  <p class="mini">Férias e 13º têm coluna própria, como no Orçamento, e não entram na "Média" (média dos meses normais com valor no ano mostrado). No Cadastro, "Média 12 meses" usa só os valores lançados mês a mês nos últimos 12 meses (até ${ABREV[HOJE_MES]}/${HOJE_ANO}); para lançar o histórico de vários meses de uma vez, use "Colar histórico". Valores em cinza itálico repetem o valor padrão da linha. Mudar um mês na tabela vale só para aquele mês; apagar o valor volta ao padrão. "No Orçamento" é o total do bloco Muri de cada mês, que entra na sobra da casa; "usar" troca esse total pela sobra dele.</p>
   ${itens.length ? `<section class="bloco"><h2>Cadastro</h2><div class="rolar"><table><thead><tr><th>Tipo</th><th>Descrição</th><th class="num">Valor padrão</th><th class="num">Média 12 meses</th><th>Desde</th><th>Até</th><th></th></tr></thead><tbody>
   ${itens.map(it => { const md = media12(it); return `<tr><td class="mini">${it.tipo === 'receita' ? 'entrada' : 'conta'}</td>
     <td><input class="desc" value="${esc(it.descricao)}" onchange="salvarItemMuri(${it.id},{descricao:this.value.trim()||'Sem nome'})"></td>
@@ -1099,8 +1101,10 @@ function lerHistorico(txt) {
   for (const bruta of String(txt).split(/\r?\n/)) {
     const l = bruta.trim().toLowerCase(); if (!l) continue;
     let m = null, a = null, resto = l;
-    let x = l.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
-    if (x) { m = +x[2]; a = +x[3]; resto = l.slice(x[0].length); }
+    let x = l.match(/^f[ée]rias[\s\/.-]*(?:de\s+)?(\d{2,4})/) || l.match(/^(13)[ºo°]?[\s-]*\(?([12])[ªa]?(?:\s*parcela)?\)?[\s\/.-]+(?:de\s+)?(\d{2,4})/);
+    if (x && x.length === 2) { m = 13; a = +x[1]; resto = l.slice(x[0].length); }
+    else if (x) { m = 13 + +x[2]; a = +x[3]; resto = l.slice(x[0].length); }
+    else if ((x = l.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/))) { m = +x[2]; a = +x[3]; resto = l.slice(x[0].length); }
     else if ((x = l.match(/^(\d{1,2})[\/.-](\d{2,4})/))) { m = +x[1]; a = +x[2]; resto = l.slice(x[0].length); }
     else if ((x = l.match(/^([a-zç]{3})[a-zç]*[\s\/.-]*(?:de\s+)?(\d{2,4})/))) { m = MESES_NOME.indexOf(x[1]) + 1; a = +x[2]; resto = l.slice(x[0].length); }
     if (a !== null && a < 100) a += 2000;
@@ -1108,16 +1112,16 @@ function lerHistorico(txt) {
     let ult = nums ? nums[nums.length - 1] : null;
     if (ult && /^-?\d{1,3}(\.\d{3})+$/.test(ult)) ult = ult.replace(/\./g, ''); // 4.310 = quatro mil e trezentos e dez
     const v = ult ? lerNum(ult) : null;
-    if (m >= 1 && m <= 12 && a >= 2000 && a <= 2100 && v !== null) ok.push({ periodo: m, ano: a, valor: v }); else ruins.push(bruta.trim());
+    if (m >= 1 && m <= 15 && a >= 2000 && a <= 2100 && v !== null) ok.push({ periodo: m, ano: a, valor: v }); else ruins.push(bruta.trim());
   }
   return { ok, ruins };
 }
 function colarHistMuri(id) {
-  abrirDialogo('Colar histórico', `<p class="mini">Uma linha por mês: o mês/ano e o valor. Pode copiar duas colunas de uma planilha (mês e valor). Exemplos:<br>03/2025 4.250,00<br>01/04/2025 4250<br>mai/2025 R$ 4.310,55</p>
+  abrirDialogo('Colar histórico', `<p class="mini">Uma linha por mês: o mês/ano e o valor. Pode copiar duas colunas de uma planilha (mês e valor). Exemplos:<br>03/2025 4.250,00<br>01/04/2025 4250<br>mai/2025 R$ 4.310,55<br>férias 2026 3.794,00<br>13º 1ª 2026 1.785,00</p>
     <textarea id="histTxt" rows="10" style="width:100%;font:inherit"></textarea>
     <p id="histPrev" class="mini"></p><button class="btn" onclick="salvarHistMuri(${id})">Gravar os meses</button>`);
   const t = document.getElementById('histTxt');
-  t.oninput = () => { const r = lerHistorico(t.value); document.getElementById('histPrev').innerHTML = `${r.ok.length} ${r.ok.length === 1 ? 'mês reconhecido' : 'meses reconhecidos'}${r.ok.length ? ', média ' + brl(r.ok.reduce((s, x) => s + x.valor, 0) / r.ok.length) : ''}${r.ruins.length ? `. Não entendi: ${r.ruins.map(esc).join('; ')}` : ''}`; };
+  t.oninput = () => { const r = lerHistorico(t.value); document.getElementById('histPrev').innerHTML = `${r.ok.length} ${r.ok.length === 1 ? 'mês reconhecido' : 'meses reconhecidos'}${(() => { const nm = r.ok.filter(x => x.periodo <= 12); return nm.length ? ', média dos meses ' + brl(nm.reduce((s, x) => s + x.valor, 0) / nm.length) : ''; })()}${r.ruins.length ? `. Não entendi: ${r.ruins.map(esc).join('; ')}` : ''}`; };
 }
 async function salvarHistMuri(id) {
   const r = lerHistorico(document.getElementById('histTxt').value);
