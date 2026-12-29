@@ -360,6 +360,14 @@ async function garantirReal(ano, p) {
 }
 
 function irPara(tela) { E.tela = tela; guardar('tela', tela); desenhar(); }
+// Ao voltar para o app depois de um tempo (aba ou app do celular reaberto), recarrega no mês e ano de hoje.
+let saiuEm = null;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { saiuEm = Date.now(); return; }
+  const outroDia = new Date().toDateString() !== hoje.toDateString();
+  if (outroDia || (saiuEm && Date.now() - saiuEm > 30 * 60 * 1000)) location.reload();
+});
+window.addEventListener('pageshow', ev => { if (ev.persisted) location.reload(); });
 
 function moldura(conteudo) {
   return `<header><h1>Orçamento</h1>
