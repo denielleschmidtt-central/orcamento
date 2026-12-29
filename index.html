@@ -1023,7 +1023,7 @@ async function telaSolar() {
       <td class="num"><input class="valor" inputmode="decimal" value="${num(p.muri)}" onchange="salvarSolar(${p.id},'muri',this.value)"></td>
       <td class="num"><input class="valor" inputmode="decimal" value="${num(p.deni)}" onchange="salvarSolar(${p.id},'deni',this.value)"></td>
       <td class="num">${num(tot)}</td>
-      <td><input type="date" class="data" value="${p.data_pagamento || ''}" onchange="salvarSolar(${p.id},'data_pagamento',this.value)">${p.data_pagamento || p !== prox ? '' : ` <button class="btn mini-btn" onclick="salvarSolar(${p.id},'data_pagamento','${hojeIso()}')">Paguei hoje</button>`}</td>
+      <td><input type="date" class="data" value="${p.data_pagamento || ''}" onkeydown="if(event.key==='Enter')this.blur()" onblur="if(this.value!==this.defaultValue)salvarSolar(${p.id},'data_pagamento',this.value)">${p.data_pagamento || p !== prox ? '' : ` <button class="btn mini-btn" onclick="salvarSolar(${p.id},'data_pagamento','${hojeIso()}')">Paguei hoje</button>`}</td>
       <td class="num ${saldo < 0 ? 'neg' : ''}">${num(saldo)}</td>
       <td>${jp > 0 ? `<span class="chip juros">juros${jp < tot ? ' ' + num(jp) : ''}</span>` : ''} ${aberto ? '<span class="chip aberto">em aberto</span>' : ''}</td></tr>`;
   }
