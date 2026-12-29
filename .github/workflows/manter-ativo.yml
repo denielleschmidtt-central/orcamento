@@ -1,0 +1,38 @@
+# Faz uma consulta leve ao banco a cada 3 dias, para o Supabase gratuito
+# não pausar o projeto por falta de uso. Não lê nem grava dados das contas.
+name: Manter o banco ativo
+
+on:
+  schedule:
+    - cron: '17 11 */3 * *'   # dias 1, 4, 7... às 08:17 de Brasília
+  workflow_dispatch:          # botão "Run workflow" para rodar na hora
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Consulta leve no Supabase
+        run: |
+          URL=$(grep -o "https://[a-z0-9]*\.supabase\.co" config.js)
+          CHAVE=$(grep -o "sb_publishable_[A-Za-z0-9_-]*" config.js)
+          code=$(curl -s -o resposta.txt -w '%{http_code}' -X POST "$URL/rest/v1/rpc/manter_ativo" \
+            -H "apikey: $CHAVE" -H "Content-Type: application/json" -d '{}')
+          echo "HTTP $code: $(cat resposta.txt)"
+          test "$code" = "200"
+
+      - name: Registro mensal (o GitHub desliga tarefas de repositório parado há 60 dias)
+        run: |
+          if [ "$(date -u +%d)" = "01" ]; then
+            mkdir -p .github
+            date -u '+%Y-%m-%d %H:%M UTC' > .github/ultimo-ping.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/ultimo-ping.txt
+            git commit -m "Registro mensal da tarefa que mantém o banco ativo"
+            git push
+          fi
