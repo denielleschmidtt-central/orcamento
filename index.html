@@ -846,10 +846,28 @@ async function levarRateioAosMeses(c, rat) {
   }
   if (ids.length) { await run(sb.from('lancamentos').update({ rateio_muri: rat }).in('id', ids)); for (let a = HOJE_ANO; a <= ANO_LIMITE; a++) await carregarAno(a, true); }
 }
+// Mudou valor/reajuste/"a partir de" de uma conta fixa: atualiza os meses já lançados daqui pra frente
+// que ainda estão com o valor previsto antigo. Mês pago ou com valor digitado à mão não muda.
+async function levarValorAosMeses(c0, c1) {
+  const nome = c0.descricao.trim().toLowerCase(); let n = 0;
+  for (let a = HOJE_ANO; a <= ANO_LIMITE; a++) {
+    const velho = valorNoAno(c0, a), novo = valorNoAno(c1, a);
+    if (cents(velho) === cents(novo)) continue;
+    const ids = [];
+    for (const l of await carregarAno(a)) {
+      if (l.tipo !== c0.tipo || l.pago || (a === HOJE_ANO && l.periodo <= 12 && l.periodo < HOJE_MES)) continue;
+      if (a < c1.ano_base || (a === c1.ano_base && l.periodo <= 12 && l.periodo < c1.mes_base)) continue;
+      const d = l.descricao.trim().toLowerCase().replace(/\s*\d+\s*\/\s*\d+\s*$/, '');
+      if (d === nome && cents(l.valor) === cents(velho)) ids.push(l.id);
+    }
+    if (ids.length) { await run(sb.from('lancamentos').update({ valor: novo }).in('id', ids)); await carregarAno(a, true); n += ids.length; }
+  }
+  return n;
+}
 async function salvarPrev(id, mud) { try {
     const c0 = MODELO.find(x => x.id === id);
     const r = await run(sb.from('contas_previstas').update(mud).eq('id', id).select());
-    if (r && r.length && c0 && 'rateio_muri' in mud) await levarRateioAosMeses(c0, mud.rateio_muri); if (!r || !r.length) throw new Error('não foi salvo (sem permissão?)'); await carregarModelo(true); desenhar(); return true; } catch (e) { falha(e); desenhar(); return false; } }
+    if (r && r.length && c0 && 'rateio_muri' in mud) await levarRateioAosMeses(c0, mud.rateio_muri); if (r && r.length && c0 && ['valor', 'reajuste_pct', 'ano_base', 'mes_base'].some(k => k in mud)) { const n = await levarValorAosMeses(c0, r[0]); if (n) toast(`${c0.descricao}: ${n} ${n === 1 ? 'mês lançado atualizado' : 'meses lançados atualizados'} (pagos e digitados à mão ficaram como estavam)`); } if (!r || !r.length) throw new Error('não foi salvo (sem permissão?)'); await carregarModelo(true); desenhar(); return true; } catch (e) { falha(e); desenhar(); return false; } }
 function mudarQuando(id, v) { const ps = v === 'todos' ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : v.startsWith('outro:') ? v.slice(6).split(',').map(Number) : [+v]; salvarPrev(id, { periodos: ps }); }
 async function mudarReajConta(id, v) {
   const c = MODELO.find(x => x.id === id), t = String(v).replace('%', '').trim();
@@ -862,7 +880,11 @@ function mudarFim(id, v) { salvarPrev(id, v ? { ano_fim: Math.floor(v / 100), me
 function mudarParcela(id, campo, v) { const n = String(v).trim() ? parseInt(v) : null; if (String(v).trim() && (isNaN(n) || n < 1)) return desenhar(); salvarPrev(id, { [campo]: n }); }
 async function salvarReajuste(v) {
   const n = lerNum(String(v).replace('%', '')); if (n === null || n < -50 || n > 100) { toast('Reajuste inválido'); return desenhar(); }
-  try { await run(sb.from('configuracoes').upsert({ chave: 'reajuste_padrao', valor: n }, { onConflict: 'chave' }).select()); await carregarModelo(true); toast(`Reajuste padrão: ${num(n)}% ao ano`); desenhar(); } catch (e) { falha(e); }
+  try {
+    const velho = REAJ;
+    await run(sb.from('configuracoes').upsert({ chave: 'reajuste_padrao', valor: n }, { onConflict: 'chave' }).select()); await carregarModelo(true);
+    let t = 0; for (const c of MODELO.filter(c => c.ativo && pctDe({ reajuste_pct: c.reajuste_pct }) === n && (c.reajuste_pct === null || c.reajuste_pct === undefined || c.reajuste_pct === ''))) t += await levarValorAosMeses({ ...c, reajuste_pct: velho }, { ...c, reajuste_pct: n });
+    toast(`Reajuste padrão: ${num(n)}% ao ano` + (t ? ` · ${t} meses lançados atualizados` : '')); desenhar(); } catch (e) { falha(e); }
 }
 // ---------------------------------------------------------------
 // Compra parcelada: vira conta fixa com parcelas + lançamentos nos meses já lançados
