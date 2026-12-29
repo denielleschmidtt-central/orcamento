@@ -154,6 +154,13 @@ dialog .pe{padding:8px 14px;border-top:1px solid var(--pauta);text-align:right}
 .grade tr.forte.sobra td{bottom:0;background:var(--tinta);color:#fff;font-size:15px}
 .grade tr.forte.sobra td.neg{color:#FF9C92}
 .grade td.med{color:var(--suave);font-style:italic}
+.grade.muri table{font-size:13px;min-width:0;width:100%}
+.grade.muri th,.grade.muri td{padding:1px 4px}
+.grade.muri thead th{font-size:13px;padding:4px}
+.grade.muri .col1{min-width:112px;max-width:150px}
+.grade.muri thead .col1{font-size:14px}
+.grade.muri input.mv{width:100%;min-width:58px}
+.grade.muri .mini-btn{padding:0 5px;font-size:11px}
 .grade input.mv{width:86px;border:0;background:transparent;text-align:right;font:inherit;color:inherit;padding:2px 0}
 .grade input.mv:focus{outline:2px solid var(--caneta);background:#fff}
 .grade td.prev input.mv{color:#8796A8;font-style:italic}
@@ -1045,8 +1052,8 @@ async function telaMuriContas() {
   const kRec = Object.keys(recMes), mediaRec = kRec.length ? kRec.reduce((a, k) => a + recMes[k], 0) / kRec.length : null;
   const med = (t, n) => n ? num(t / n) : '';
   const cel = (it, m) => { const o = vals.find(v => v.item_id === it.id && v.periodo === m); if (o) return { v: Number(o.valor), ov: true }; return m <= 12 && muriAtivo(it, ano, m) ? { v: Number(it.valor), ov: false } : null; };
-  // colunas como no Orçamento: Jan, Férias, Fev…Jun, 13º 1ª, Jul…Dez, 13º 2ª (férias e 13º só com valor lançado)
-  const PM = ORDEM;
+  // colunas: Jan, Férias, Fev…Dez, 13º 1ª, 13º 2ª (férias e 13º só com valor lançado)
+  const PM = [1, 13, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15];
   const soma = { receita: {}, conta: {} }; PM.forEach(m => { soma.receita[m] = 0; soma.conta[m] = 0; });
   const linhasDe = tipo => itens.filter(i => i.tipo === tipo).map(it => {
     let t = 0, tm = 0, n = 0;
@@ -1070,7 +1077,7 @@ async function telaMuriContas() {
     <div class="card"><div class="rot">Contas dele</div><div class="val">${brl(tC)}</div></div>
     <div class="card"><div class="rot">No Orçamento (bloco Muri)</div><div class="val">${brl(tO)}</div></div>
     <div class="card destaque"><div class="rot">Sobra dele no ano</div><div class="val ${tS < 0 ? 'neg' : 'pos'}">${brl(tS)}</div></div></div>
-  <div class="grade"><table><thead>${cab}</thead><tbody>
+  <div class="grade muri"><table><thead>${cab}</thead><tbody>
     <tr class="grp"><td class="col1">Recebe</td><td colspan="15"></td><td class="tot"></td><td></td></tr>${rec}
     <tr><td class="col1 add-l"><a href="#" onclick="novoItemMuri('receita');return false">+ entrada</a></td><td colspan="15"></td><td class="tot"></td><td></td></tr>
     ${linhaS('Total que recebe', m => soma.receita[m], '', tR)}
@@ -1082,7 +1089,7 @@ async function telaMuriContas() {
     <tr class="soma"><td class="col1" title="Total do bloco Muri no Orçamento">No Orçamento</td>${PM.map(m => `<td class="num ${orcPrev[m] ? 'prev' : ''}">${m > 12 && !orc[m] ? '' : num(orc[m])}</td>`).join('')}<td class="num tot">${num(tO)}</td><td></td></tr>
     <tr><td class="col1 mini">Levar a sobra</td>${PM.map(m => `<td class="num">${cents(sobra[m]) !== cents(orc[m]) && sobra[m] > 0 ? `<button class="mini-btn btn sec" title="Pôr ${num(sobra[m])} no bloco Muri de ${PERIODOS[m]}" onclick="levarMuri(${m},${sobra[m]})">usar</button>` : ''}</td>`).join('')}<td></td><td></td></tr>
   </tbody></table></div>
-  <p class="mini">Férias e 13º têm coluna própria, como no Orçamento, e não entram na "Média" (média dos meses normais com valor no ano mostrado). No Cadastro, "Média 12 meses" usa só os valores lançados mês a mês nos últimos 12 meses (até ${ABREV[HOJE_MES]}/${HOJE_ANO}); para lançar o histórico de vários meses de uma vez, use "Colar histórico". Valores em cinza itálico repetem o valor padrão da linha. Mudar um mês na tabela vale só para aquele mês; apagar o valor volta ao padrão. "No Orçamento" é o total do bloco Muri de cada mês, que entra na sobra da casa; "usar" troca esse total pela sobra dele.</p>
+  <p class="mini">Férias e 13º têm coluna própria e não entram na "Média" (média dos meses normais com valor no ano mostrado). No Cadastro, "Média 12 meses" usa só os valores lançados mês a mês nos últimos 12 meses (até ${ABREV[HOJE_MES]}/${HOJE_ANO}); para lançar o histórico de vários meses de uma vez, use "Colar histórico". Valores em cinza itálico repetem o valor padrão da linha. Mudar um mês na tabela vale só para aquele mês; apagar o valor volta ao padrão. "No Orçamento" é o total do bloco Muri de cada mês, que entra na sobra da casa; "usar" troca esse total pela sobra dele.</p>
   ${itens.length ? `<section class="bloco"><h2>Cadastro</h2><div class="rolar"><table><thead><tr><th>Tipo</th><th>Descrição</th><th class="num">Valor padrão</th><th class="num">Média 12 meses</th><th>Desde</th><th>Até</th><th></th></tr></thead><tbody>
   ${itens.map(it => { const md = media12(it); return `<tr><td class="mini">${it.tipo === 'receita' ? 'entrada' : 'conta'}</td>
     <td><input class="desc" value="${esc(it.descricao)}" onchange="salvarItemMuri(${it.id},{descricao:this.value.trim()||'Sem nome'})"></td>
