@@ -1034,6 +1034,8 @@ async function removerParcelaSolar(id, n) { if (!confirm(`Remover a parcela ${n}
 // ---------------------------------------------------------------
 const MESES12 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 function muriAtivo(it, ano, m) {
+  if (it.so_periodo) return m === it.so_periodo && ano >= it.ano_ini && (!it.ano_fim || ano <= it.ano_fim);
+  if (m > 12) return false;
   const ini = ano > it.ano_ini || (ano === it.ano_ini && m >= it.mes_ini);
   const fim = !it.ano_fim || ano < it.ano_fim || (ano === it.ano_fim && m <= it.mes_fim);
   return ini && fim;
@@ -1051,7 +1053,7 @@ async function telaMuriContas() {
   const recMes = {}; hist.filter(dentro).forEach(v => { const it = itens.find(i => i.id === v.item_id); if (it && it.tipo === 'receita') { const k = v.ano * 12 + v.periodo; recMes[k] = (recMes[k] || 0) + Number(v.valor); } });
   const kRec = Object.keys(recMes), mediaRec = kRec.length ? kRec.reduce((a, k) => a + recMes[k], 0) / kRec.length : null;
   const med = (t, n) => n ? num(t / n) : '';
-  const cel = (it, m) => { const o = vals.find(v => v.item_id === it.id && v.periodo === m); if (o) return { v: Number(o.valor), ov: true }; return m <= 12 && muriAtivo(it, ano, m) ? { v: Number(it.valor), ov: false } : null; };
+  const cel = (it, m) => { const o = vals.find(v => v.item_id === it.id && v.periodo === m); if (o) return { v: Number(o.valor), ov: true }; return muriAtivo(it, ano, m) ? { v: Number(it.valor), ov: false } : null; };
   // colunas: Jan, Férias, Fev…Dez, 13º 1ª, 13º 2ª (férias e 13º só com valor lançado)
   const PM = [1, 13, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15];
   const soma = { receita: {}, conta: {} }; PM.forEach(m => { soma.receita[m] = 0; soma.conta[m] = 0; });
@@ -1089,12 +1091,13 @@ async function telaMuriContas() {
     <tr class="soma"><td class="col1" title="Total do bloco Muri no Orçamento">No Orçamento</td>${PM.map(m => `<td class="num ${orcPrev[m] ? 'prev' : ''}">${m > 12 && !orc[m] ? '' : num(orc[m])}</td>`).join('')}<td class="num tot">${num(tO)}</td><td></td></tr>
     <tr><td class="col1 mini">Levar a sobra</td>${PM.map(m => `<td class="num">${cents(sobra[m]) !== cents(orc[m]) && sobra[m] > 0 ? `<button class="mini-btn btn sec" title="Pôr ${num(sobra[m])} no bloco Muri de ${PERIODOS[m]}" onclick="levarMuri(${m},${sobra[m]})">usar</button>` : ''}</td>`).join('')}<td></td><td></td></tr>
   </tbody></table></div>
-  <p class="mini">Férias e 13º têm coluna própria e não entram na "Média" (média dos meses normais com valor no ano mostrado). No Cadastro, "Média 12 meses" usa só os valores lançados mês a mês nos últimos 12 meses (até ${ABREV[HOJE_MES]}/${HOJE_ANO}); para lançar o histórico de vários meses de uma vez, use "Colar histórico". Valores em cinza itálico repetem o valor padrão da linha. Mudar um mês na tabela vale só para aquele mês; apagar o valor volta ao padrão. "No Orçamento" é o total do bloco Muri de cada mês, que entra na sobra da casa; "usar" troca esse total pela sobra dele.</p>
-  ${itens.length ? `<section class="bloco"><h2>Cadastro</h2><div class="rolar"><table><thead><tr><th>Tipo</th><th>Descrição</th><th class="num">Valor padrão</th><th class="num">Média 12 meses</th><th>Desde</th><th>Até</th><th></th></tr></thead><tbody>
+  <p class="mini">Férias e 13º têm coluna própria e não entram na "Média" (média dos meses normais com valor no ano mostrado). No Cadastro, "Média 12 meses" usa só os valores lançados mês a mês nos últimos 12 meses (até ${ABREV[HOJE_MES]}/${HOJE_ANO}); para lançar o histórico de vários meses de uma vez, use "Colar histórico". Valores em cinza itálico repetem o valor padrão da linha. Para uma linha que só existe nas férias ou no 13º (ex.: "Mês que vem"), escolha em "Quando" no Cadastro; Desde/Até dizem em que anos ela vale. Mudar um mês na tabela vale só para aquele mês; apagar o valor volta ao padrão. "No Orçamento" é o total do bloco Muri de cada mês, que entra na sobra da casa; "usar" troca esse total pela sobra dele.</p>
+  ${itens.length ? `<section class="bloco"><h2>Cadastro</h2><div class="rolar"><table><thead><tr><th>Tipo</th><th>Descrição</th><th class="num">Valor padrão</th><th class="num">Média 12 meses</th><th>Quando</th><th>Desde</th><th>Até</th><th></th></tr></thead><tbody>
   ${itens.map(it => { const md = media12(it); return `<tr><td class="mini">${it.tipo === 'receita' ? 'entrada' : 'conta'}</td>
     <td><input class="desc" value="${esc(it.descricao)}" onchange="salvarItemMuri(${it.id},{descricao:this.value.trim()||'Sem nome'})"></td>
     <td class="num"><input class="valor" inputmode="decimal" value="${num(it.valor)}" onchange="const v=lerNum(this.value);v===null?desenhar():salvarItemMuri(${it.id},{valor:v})"></td>
     <td class="num">${md ? `${num(md.v)} <span class="mini">(${md.n} ${md.n === 1 ? 'mês' : 'meses'})</span>${cents(md.v) !== cents(it.valor) ? ` <button class="btn sec mini-btn" title="Usar a média como valor padrão dos próximos meses" onclick="salvarItemMuri(${it.id},{valor:${md.v}})">usar como padrão</button>` : ''}` : '<span class="mini">—</span>'}</td>
+    <td><select onchange="salvarItemMuri(${it.id},{so_periodo:+this.value||null})" title="Todo mês, ou só nas férias / no 13º (como no Orçamento)">${[[0, 'Todo mês'], [13, 'Só nas férias'], [14, 'Só no 13º 1ª'], [15, 'Só no 13º 2ª']].map(([v, t]) => `<option value="${v}" ${(it.so_periodo || 0) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
     <td><input type="month" value="${ymd(it.ano_ini, it.mes_ini)}" onchange="mudarPeriodoMuri(${it.id},'ini',this.value)"></td>
     <td><input type="month" value="${ymd(it.ano_fim, it.mes_fim)}" onchange="mudarPeriodoMuri(${it.id},'fim',this.value)" title="Deixe vazio se não tem fim"></td>
     <td style="white-space:nowrap"><button class="btn sec mini-btn" onclick="colarHistMuri(${it.id})">Colar histórico</button> <button class="x" onclick="excluirItemMuri(${it.id})">×</button></td></tr>`; }).join('')}
