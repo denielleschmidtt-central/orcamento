@@ -1046,7 +1046,7 @@ async function telaSolar() {
 async function salvarSolar(id, campo, v) {
   let val = v;
   if (campo !== 'data_pagamento') { val = lerNum(v); if (val === null) { toast('Valor inválido'); return desenhar(); } }
-  else val = v || null;
+  else { val = v || null; if (val && (+val.slice(0, 4) < 2000 || +val.slice(0, 4) > 2100)) return; }
   try { await run(sb.from('solar_parcelas').update({ [campo]: val }).eq('id', id).select()); if (campo === 'data_pagamento' && val) toast('Parcela marcada como paga em ' + fmtData(val)); desenhar(); } catch (e) { falha(e); }
 }
 async function mudarValorSolar(atual) {
