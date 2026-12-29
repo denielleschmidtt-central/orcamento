@@ -293,13 +293,14 @@ function resumo(itens) {
 const hoje = new Date();
 const E = {
   tela: ler('tela', 'mes'),
-  ano: hoje.getFullYear(),
-  periodo: hoje.getMonth() + 1,
+  ano: ler('ano', hoje.getFullYear()),      // abre no último mês/ano que a pessoa estava vendo
+  periodo: ler('periodo', hoje.getMonth() + 1),
   email: '',
 };
 const HOJE_ANO = hoje.getFullYear(), HOJE_MES = hoje.getMonth() + 1;
 const ANO_LIMITE = HOJE_ANO + 5; // sempre 5 anos à frente
 const ANOS = []; for (let a = 2024; a <= ANO_LIMITE; a++) ANOS.push(a);
+if (!ANOS.includes(E.ano) || !(E.periodo >= 1 && E.periodo <= 15)) { E.ano = HOJE_ANO; E.periodo = HOJE_MES; }
 const TELAS = [['mes', 'Mês'], ['ano', 'Ano'], ['prev', 'Contas fixas'], ['muri', 'Acerto Muri'], ['muriContas', 'Contas do Muri'], ['solar', 'Energia Solar'], ['stream', 'Streamings'], ['extrato', 'Extrato']];
 
 // ---------------------------------------------------------------
@@ -360,12 +361,11 @@ async function garantirReal(ano, p) {
 }
 
 function irPara(tela) { E.tela = tela; guardar('tela', tela); desenhar(); }
-// Ao voltar para o app depois de um tempo (aba ou app do celular reaberto), recarrega no mês e ano de hoje.
+// Ao voltar para o app depois de um tempo (aba ou app do celular reaberto), recarrega os dados; abre no último mês/ano visto.
 let saiuEm = null;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { saiuEm = Date.now(); return; }
-  const outroDia = new Date().toDateString() !== hoje.toDateString();
-  if (outroDia || (saiuEm && Date.now() - saiuEm > 30 * 60 * 1000)) location.reload();
+  if ((saiuEm && Date.now() - saiuEm > 30 * 60 * 1000)) location.reload();
 });
 window.addEventListener('pageshow', ev => { if (ev.persisted) location.reload(); });
 
@@ -383,6 +383,7 @@ async function desenhar() {
   const app = document.getElementById('app');
   if (!sb) { app.innerHTML = `<div class="login"><h1>Orçamento</h1><div class="aviso erro">Falta configurar o arquivo <b>config.js</b> com o endereço e a chave do Supabase.</div></div>`; return; }
   if (!E.email) return telaLogin();
+  guardar('ano', E.ano); guardar('periodo', E.periodo);
   app.innerHTML = moldura('<div class="vazio">Carregando…</div>');
   try {
     if (E.tela === 'mes') await telaMes();
